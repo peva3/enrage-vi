@@ -1,0 +1,171 @@
+local T = require("vise_test")
+local Data = require("evi_data")
+local World = require("evi_world")
+local Presenter = require("evi_presenter")
+
+local function freshWorld(seed)
+    return World.new({ seed = seed or 424242, day = 1 })
+end
+
+local function find_by_source(world, source, status)
+    for _, id in ipairs(world.record_order) do
+        local r = world.records[id]
+        if r ~= nil and r.source == source and (status == nil or r.status == status) then
+            return r
+        end
+    end
+    return nil
+end
+
+T.test("ambient adoption creates a person with ties and respects the cap", function()
+    local w = freshWorld(444)
+    local rec = World.adopt_ambient(w, { model = "test_ambient_model", district_id = "vice_beach", day = 1 })
+    T.truthy(rec ~= nil)
+    T.equal(rec.source, "ambient")
+    T.equal(rec.district_id, "vice_beach")
+    T.equal(rec.faction_id, "vice_beach_crew")
+    T.equal(rec.model, "test_ambient_model")
+    T.equal(rec.status, "alive")
+    T.truthy(#rec.relations >= 1, "ambient record has at least one tie")
+    T.equal(w.records[rec.id], rec)
+    local ambient = 0
+    for _ = 1, Data.MAX_AMBIENT + 5 do
+        World.adopt_ambient(w, { district_id = "downtown", day = 1 })
+    end
+    for _, r in pairs(w.records) do
+        if r.source == "ambient" then
+            ambient += 1
+        end
+    end
+    T.equal(ambient, Data.MAX_AMBIENT)
+    T.truthy(#w.record_order <= Data.MAX_RECORDS)
+    T.truthy(World.alive_count(w) >= 32)
+end)
+
+T.test("killing a made man triggers succession, promotion, mourning and news", function()
+    local w = freshWorld(555)
+    local fid = "vice_beach_crew"
+    local f = w.factions[fid]
+    local leader = w.records[f.roster[1][1]]
+    local underboss = w.records[f.roster[2][1]]
+    local captain = w.records[f.roster[3][1]]
+    -- Make the captain hate the player so the kin inheritance is visible.
+    captain.hate = 60
+    local soldier = w.records[f.roster[4][1]]
+    World.add_relation(w, captain.id, soldier.id, "kin", 1.0)
+    local before_soldier_hate = soldier.hate
+    local death = World.kill_record(w, captain.id, "player", 3)
+    T.truthy(death ~= nil)
+    T.equal(captain.status, "dead")
+    T.equal(captain.death_day, 3)
+    T.equal(leader.id, f.roster[1][1])
+    T.equal(underboss.id, f.roster[2][1])
+    -- Top soldier was promoted to Captain; a fresh soldier was generated.
+    T.equal(soldier.rank, 3)
+    T.equal(f.roster[3][1], soldier.id)
+    T.equal(#f.roster[4], 1)
+    T.equal(#f.roster[1], 1)
+    T.equal(#f.roster[2], 1)
+    T.equal(w.stats.deaths, 1)
+    T.truthy(w.stats.promotions >= 1)
+    -- Soldier was kin and inherited part of the captain's grudge.
+    T.truthy(soldier.hate > before_soldier_hate)
+    -- Death is in the chronicle and queued for the newspaper.
+    local has_obit, has_promo, has_news = false, false, false
+    for _, c in ipairs(w.chronicle) do
+        if c.kind == "death" and c.record_id == captain.id then has_obit = true end
+        if c.kind == "promotion" and c.record_id == soldier.id then has_promo = true end
+    end
+    for _, q in ipairs(w.news_queue) do
+        if string.find(q.headline, captain.name, 1, true) ~= nil then has_news = true end
+    end
+    T.truthy(has_obit)
+    T.truthy(has_promo)
+    T.truthy(has_news)
+
+    -- Killing the leader promotes the underboss and keeps the hierarchy intact.
+    local old_under = underboss
+    World.kill_record(w, leader.id, "player", 4)
+    T.equal(f.roster[1][1], old_under.id)
+    T.equal(old_under.rank, 1)
+    T.equal(#f.roster[2], 1)
+    T.equal(#f.roster[3], 1)
+    T.equal(#f.roster[4], 1)
+end)
+
+T.test("interrogation reveals leader, supplies, plans and grudge", function()
+    local w = freshWorld(666)
+    local fid = "sunset_cartel"
+    local f = w.factions[fid]
+    local leader = w.records[f.roster[1][1]]
+    local soldier = w.records[f.roster[4][1]]
+    soldier.hate = 40
+    World.apply_deed(w, { kind = "assault", target_id = soldier.id, day = 1 })
+    local r1 = World.interrogate(w, soldier.id, "leader", 1)
+    T.truthy(r1 ~= nil)
+    T.truthy(string.find(r1.text, leader.name, 1, true) ~= nil)
+    T.truthy(string.find(r1.text, "Sunset Cartel", 1, true) ~= nil)
+    local r2 = World.interrogate(w, soldier.id, "supplies", 1)
+    T.truthy(string.find(r2.text, tostring(f.supplies), 1, true) ~= nil)
+    T.truthy(string.find(r2.text, tostring(f.treasury), 1, true) ~= nil)
+    local r3 = World.interrogate(w, soldier.id, "plans", 1)
+    T.truthy(type(r3.text) == "string" and #r3.text > 0)
+    local r4 = World.interrogate(w, soldier.id, "grudge", 1)
+    T.truthy(string.find(r4.text, "hate", 1, true) ~= nil or string.find(r4.text, "Hate", 1, true) ~= nil or string.find(r4.text, "Assaulted", 1, true) ~= nil)
+    local bad, err = World.interrogate(w, soldier.id, "nonsense", 1)
+    T.equal(bad, nil)
+    T.equal(err, "unknown_question")
+    T.truthy(soldier.interrogated)
+end)
+
+T.test("telegrams can make peace, threaten or pay off a nemesis", function()
+    local w = freshWorld(777)
+    local r = w.records[w.record_order[1]]
+    r.temper = "Drifter"
+    r.hate = 80
+    local peace = World.send_telegraph(w, r.id, "peace", 5)
+    T.truthy(peace ~= nil)
+    T.truthy(r.hate < 25)
+    T.equal(r.truce_until_day, 8)
+    -- During a truce the record is not eligible for an encounter.
+    T.equal(World.encounter_eligible(w, r, { day = 6, district_id = r.district_id }), false)
+    local before = r.hate
+    World.send_telegraph(w, r.id, "threaten", 6)
+    T.truthy(r.hate > before)
+    T.equal(r.truce_until_day, 0)
+    r.hate = 60
+    local pay = World.send_telegraph(w, r.id, "payoff", 7)
+    T.truthy(pay ~= nil)
+    T.equal(r.paid_off, true)
+    T.truthy(r.hate < 60)
+    local bad, err = World.send_telegraph(w, r.id, "bribe", 7)
+    T.equal(bad, nil)
+    T.equal(err, "unknown_action")
+end)
+
+T.test("recruiting removes a nemesis from the faction and from encounters", function()
+    local w = freshWorld(888)
+    local r = w.records[w.record_order[1]]
+    r.temper = "Drifter"
+    r.hate = 60
+    local res, err = World.recruit_record(w, r.id, 4)
+    T.truthy(res ~= nil)
+    T.equal(err, nil)
+    T.equal(r.status, "recruited")
+    T.equal(r.recruited_day, 4)
+    T.equal(#w.recruits, 1)
+    T.equal(w.recruits[1], r.id)
+    T.equal(World.encounter_eligible(w, r, { day = 8, district_id = r.district_id }), false)
+    for _, list in pairs(w.factions[r.faction_id].roster) do
+        for _, id in ipairs(list) do
+            T.truthy(id ~= r.id, "recruit removed from faction roster")
+        end
+    end
+    local rel, rerr = World.release_recruit(w, r.id, 5)
+    T.truthy(rel ~= nil)
+    T.equal(rerr, nil)
+    T.equal(r.status, "alive")
+    T.equal(#w.recruits, 0)
+    T.truthy(r.hate <= 10)
+end)
+

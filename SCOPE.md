@@ -1,87 +1,98 @@
 # SCOPE — enRAGE VI (working title)
 
-> Status: **draft for confirmation**, 2026-12-19. Pure proof of concept. Licensing, public-release and other legal matters are deliberately not part of this scope and will be handled before any public release.
+> Status: **POC implemented and verified offline; manual in-game test pending** (2026-12-19).
+> Pure proof of concept. Licensing, public-release and other legal matters stay outside this scope until before any public release.
 
-## Goal
+## Guiding principle
 
-Prove that a GTA VI story-mode mod running under VODKA can create persistent, named NPCs who remember how the player treated them, escalate from grudges into revenge encounters, and survive save/reload — with the simulation visible in-game through a small UI.
+**Remake enRAGE for GTA VI.** The RDR2 enRAGE mod is the blueprint. Initial build keeps enRAGE's choices and breadth wherever GTA VI allows:
 
-## Non-goals (v1 proof of concept)
+- Every NPC the player crosses can become a named person: temper, traits, quirks, trade, faith, family, dated life story, faction, rank and home district.
+- Grudges come from what the player did (assault, robbery, theft, threats, killing, kindness), scaled by temper, escalating Resentful -> Vengeful -> Murderous, cooling when ignored.
+- Nemeses who survive carry scars and come back angrier; death spreads to kin and friends.
+- Eight factions with a four-rank chain of command (Leader, Underboss, Captain, Soldier), succession and promotions, supplies, treasury, relations and wars that run whether or not the player is watching.
+- Interrogation reveals leaders, supplies, plans and grudges; telegrams offer peace, threats or pay-offs; sparing/turning a nemesis can recruit him.
+- Chronicle and per-district newspapers report what happened; a daily simulation ticks the world forward.
+- Deterministic local rules and authored content (no LLM/service dependency), data-driven settings, per-save world state, layered UI.
+
+GTA VI-specific changes are allowed only where the platform requires them (VISE Luau instead of C# ScriptHookRDR2DotNet, VISE overlay/menu instead of WinForms F11, VISE story-save blobs/chunking instead of JSON documents on disk, GTA VI native catalog instead of RDR2 natives).
+
+## What the POC implements now
+
+| enRAGE pillar | POC implementation |
+| --- | --- |
+| Identity | Generated name, 7 tempers (Hothead, Proud, Cold, Coward, Greedy, Loyal, Drifter), 2 traits of 16, quirk, trade, faith, family, 2 dated backstory beats, faction, rank, district, model |
+| Grudges | Deeds: insult, assault, robbery, vehicle theft, threaten, killing, kin killed, kindness, peace offer, payoff; temper multipliers; three revenge tiers; 0..100 clamp; cooling; witness gate |
+| Survival & scars | Survived outcome keeps record alive, adds a scar, raises hate; escaped / player died variants; killed marks dead and runs obituary/unrest |
+| Social propagation | Kin / friend / rival relations seeded and created on ambient adoption; death gives kin/friends a scaled `kin_killed` grudge, chronicle entry and news |
+| Factions & hierarchy | 8 authored Vice City / Leonida factions, Leader/Underboss/Captain/Soldier rosters, death -> promotion/backfill succession, supplies/treasury growth, relations matrix, wars for relations <= -60 with skirmish deaths |
+| Interrogation | Questions: leader, supplies, plans, grudge -> answers text + chronicle |
+| Telegraphs | peace (hate cap + 3-day truce), threaten (hate up, truce cleared), payoff (hate down, paid_off + truce) |
+| Recruits | Recruit turns an alive nemesis: removed from faction/encounters, added to `recruits`; release restores a low-hate alive record |
+| Encounters | Eligibility by district, hate >= Resentful, truce, cooldown, mission gate, one active; select highest score; begin/resolve with killed/survived/escaped/player_died/aborted; runtime spawns with VISE `npc_director`, orders `TASK_COMBAT_PED`, monitors death/escape/mission/timeout |
+| World simulation | Daily tick: cooling, faction economy, wars/skirmishes, promotions, newspaper publishing, chronicle trim |
+| Presentation | Name card on encounter, toast notifications, F8 debug panel with records/top nemeses/chronicle, F4 VISE menu page of actions, logs `[evi]`, per-district newspaper + chronicle text |
+| Runtime (GTA VI) | VODKA + VISE 0.9.1: nearest-ped tracking, health-drop damage detection, ambient adoption, per-save chunked `vise.gameui.save_get/save_set` blobs + `vise.storage` fallback, story mission gate via `vise.story.is_mission_active`, clock-wrap day detection |
+| Persistence | Compact line codec (`EVIW1`) -> 3500-byte chunks under `enRAGE VI` + `enRAGE VI 1..N` (<= 16 names, 4096 bytes each); checksum + length validation; schema version |
+
+## Deferred (next slices after the POC manual test passes)
+
+- Camps, holdings, stash spots, supply wagons, camp takeovers, treasuries as physical places, train robberies, raids.
+- Character routines/schedules beyond the authored backstory; NPC seating, natural spots and saloon scenes.
+- Mask/disguise/unmasking and witness/sighting geometry beyond the direct-victim/witness flag.
+- In-world name tags above peds and full X-ray/bullet-impact/wound analysis with permanent crippling organs.
+- Native interaction prompts for interrogation/telegraph/recruit and phone/newspaper UI (currently debug-menu driven + logs/overlay).
+- Companion AI for recruits (following, fighting, going home) and "Ride With Me" style companions.
+- Richer faction wars (battles on the map, territory flips, night shelling), town reputation and funerals/processions.
+- Localisation and user settings UI.
+
+## Non-goals (POC)
 
 - Multiplayer, online, co-op or any network feature.
 - Editing game archives, models, textures or other assets. Script + data + overlay UI only.
 - LLM dialogue, text-to-speech, voice cloning or external AI services.
-- Full faction war simulation, territory control, camps, economy, supply lines.
-- Interrogation, telegrams, newspapers, recruits/companions, romance or pen pals.
-- Custom animations, custom skeletal meshes, custom voices or lip sync.
-- Controller-first UX, localisation, settings screens for end users.
 - Mod manager, launcher, installer, public package or marketplace listing.
 - Changes to story missions, story characters or the main narrative.
 
-## Recommended decisions
+## Accepted decisions
 
-Each row is a recommendation with a default choice. Treat "confirm" as accepting the recommendation; corrections are cheap now and expensive after Slice 1.
-
-| # | Decision | Recommended choice | Why | Alternative if recommendation fails |
-| --- | --- | --- | --- | --- |
-| D1 | Working name | **enRAGE VI**, repository `enrage-vi` | User suggestion; working title only | Rename before any public release; internal code uses neutral prefix `evi_` |
-| D2 | Runtime stack | **VISE + Luau** on VODKA 0.8.1; hot-path code moves to a VISE C++20 plugin only if Spike 0 or profiling shows Lua limits | Fastest iteration (hot reload, no compiler), 6,829 live-verified natives, per-save blobs, UI kit, offline Mod Test Kit, MIT | ViceHook C++ `.asi` + Lua 5.4 (larger ScriptHookV-style ecosystem); VIper Rust if the team prefers Rust |
-| D3 | NPC identity model | **Record-first hybrid**: `NemesisRecord` is the durable entity; encounters materialize a record into a fresh ped and record outcomes back. Ambient peds can be adopted into new records when a qualifying witnessed event happens (model + district + coarse fingerprint stored, not the entity handle) | Ped handles do not survive unload/reload; record-first is the only model that persists reliably. Hybrid lets organic crimes create nemeses without pre-spawning everyone | Spawn-only records (player can only wrong pre-authored custom NPCs); or ambient-only adoption with fingerprint re-finding (higher uncertainty) |
-| D4 | v1 POC feature set | **"Grudge + Ambush"**: identity (generated name, one of 7 tempers, 2 traits, faction tag), grudge score with 3 tiers (Resentful/Vengeful/Murderous), witnessed deed tracking, survival/scar flag, one ambush encounter type with optional ally, death propagation to one related record, per-save persistence, name cards + notifications + debug menu | Smallest loop that demonstrates the core promise end-to-end; mirrors Slice 1+2 below | Narrower: single hard-coded nemesis for Spike 1; broader: add faction ranks (Slice 3) |
-| D5 | Factions in v1 | Data-only attribute: each record has a `faction_id` from a small authored gang list, used for flavour and squad relationships. No hierarchy, promotion, territory or wars in v1 | Keeps v1 testable; hierarchy is Slice 3 | Add rank/promotion in Slice 3 as planned |
-| D6 | Presentation in v1 | Mod overlay: name card on encounter, HUD notifications for grudge changes, debug menu on a non-conflicting key (default **F8**, configurable; avoids VODKA F9/F10) listing records and triggering test encounters | No native drawing natives in GTA VI; overlay is the supported path in both VISE and ViceHook; phone/newspaper is later | VISE native pause/phone UI; phone-kit app later |
-| D7 | Persistence | **VISE per-save blob** (`save_get` / `save_set`) holding a versioned `WorldState`; debounced writes; debug export/import as JSON in the mod folder if the framework permits | Ties world state to the story save; no game file edits; simple schema migration path | Per-save JSON files in the mod folder keyed by save slot fingerprint (larger code, own file management) |
-| D8 | Integration | **Standalone first**: no runtime dependency on ViceNET, Kerosene or other mods. Optional ViceNET HTTP bridge or Kerosene debug addon only after the POC loop works | Fewer moving parts; POC must stand alone | Optional bridge as a later slice |
-| D9 | Content source | Authored JSON/TS data inside the mod: name pools, tempers, traits, deed weights, gang tags, district list. Ped models picked from GTA VI data dumps; every model validated in Spike 0 | Deterministic, offline, easy to unit-test and tune | Generate more content procedurally if authored pools feel repetitive |
-| D10 | Testing | Pure domain logic (scoring, escalation, selection, serialisation, text generation) in offline unit tests via VISE's Mod Test Kit; native-dependent behaviour through the Spike 0 probes and a manual demo checklist per slice | Matches what worked for enRAGE: test rules outside the game, verify behaviour in game with logs | Add an offline host harness if VISE test kit cannot run our modules |
-| D11 | UI / log keys | Overlay toggle on **F8**; debug actions in the VISE menu and/or overlay page; `enrage-vi.log` in the mod folder; log lines prefixed `[evi]` | F8 is unused by VODKA defaults (F9 overlay, F10 settings, F11 dismiss, F7 camera, F5/F6 controls); verified in Spike 0 | Rebind in `config.luau` |
+| # | Decision | Choice |
+| --- | --- | --- |
+| D1 | Working name | **enRAGE VI**, repository `enrage-vi`, code/log prefix `evi` |
+| D2 | Runtime stack | **VISE + Luau** on VODKA 0.8.1 (VISE v0.9.1 installed); C++20 plugin only if profiling demands it |
+| D3 | NPC identity | **Record-first hybrid**: durable `NemesisRecord`; encounters materialize a fresh ped from stored model/district; ambient peds adopted on qualifying witnessed deed; handles never persisted |
+| D4 | POC scope | Full enRAGE pillar set listed above (not just the earlier minimal Grudge + Ambush slice) |
+| D5 | Factions | 8 authored factions with full 4-rank hierarchy, succession, relations, economy and wars |
+| D6 | Presentation | VISE HUD overlay (name card, toasts, F8 debug panel) + VISE Menu extensions page (`F4 -> Extensions & Custom Menus -> enRAGE VI`) |
+| D7 | Persistence | Chunked `vise.gameui.save_get/save_set` story-save blobs, compact `EVIW1` codec, `vise.storage` fallback, checksum |
+| D8 | Integration | Standalone; no ViceNET/Kerosene dependency; uses VISE built-in `npc_director` / `world_nav` / `menu_bridge` |
+| D9 | Content | Authored Luau data tables in `evi_data.luau` (names, tempers, traits, quirks, trades, faiths, factions, districts, newspapers, deeds, life events, interrogation questions) |
+| D10 | Testing | 22 offline tests in 9 files via VISE Mod Test Kit with fake natives + injected runtime hooks; strict static validator |
+| D11 | Keys | **F8** toggles debug overlay; **F4** VISE menu for actions; log prefix `[evi]` |
 
 ## Constraints
 
-- **Build support:** Xbox Series `1.0.2.1` only. On another build the mod logs and disables itself.
-- **Host:** VODKA v0.8.1 on Windows; VISE installed via its installer/CLI for VODKA (`xinput1_4.dll` proxy, `vise_core.dll`, `plugins/`, `scripts/`).
-- **No native draw calls:** all in-game visuals use VISE overlay/UI APIs.
-- **Mission safety:** encounters and grudge generation are suppressed while a story mission is active; pending encounters are dropped or postponed.
-- **Save safety:** copy the test save before each in-game test session; never edit game save files directly; mod state lives in VISE's save blob or mod-folder files only.
-- **Performance budget (to verify in Spike 0):** simulation tick p95 under 2 ms in free roam with 25 records loaded; no mod-attributable frame hitch over 50 ms. Measure, do not assume.
-- **Determinism:** seeded RNG per save for reproducible tests; no wall-clock-dependent logic in the pure core.
-- **Original code only:** no code, data or assets copied from enRAGE or other mods; public framework APIs/docs may be used and credited.
+- Xbox Series `1.0.2.1` only. `enrage_vi.luau` + 8 `lib/evi_*.luau` files (~155 KB total; each script/module well under VISE's 256 KiB per-file cap).
+- VISE `enable_luau_watch = true`, `max_scripts = 32`, source/stdlib modules present in `Vodka\scripts\lib`.
+- No native drawing: UI uses `vise.ui.draw_rect/draw_text` in `on_hud`.
+- Mission safety: encounters suppressed/aborted while `vise.story.is_mission_active()` returns true.
+- Per-tick work is throttled: game polling at 2 Hz (0.5 s), saves debounced 2 s, cast ticking each frame, native calls guarded by `pcall`.
+- Deterministic core (Park-Miller RNG state persisted in world); no wall-clock logic in core rules.
+- Original code and data only; no code/assets copied from enRAGE or other mods (public VISE APIs/libraries used as documented).
 
-## Acceptance — proof of concept is done when
+## Acceptance status
 
-- [ ] **A1 Spike 0 passes** — all must-pass probes in `docs/native-spike-plan.md` pass and are recorded in `docs/spike-0-report.md`.
-- [ ] **A2 Grudge creation** — mistreating a witness (e.g. attacking or robbing a ped) creates a `NemesisRecord` with a generated name, temper, traits, faction and starting hate; the event is visible in the debug menu and log.
-- [ ] **A3 Persistence** — quit to desktop and reload the same save; the record, its hate, tier and scar state are unchanged.
-- [ ] **A4 Escalation** — further negative deeds raise hate through at least one tier boundary; positive deeds lower it; tier is reflected in the name card and notification text.
-- [ ] **A5 Ambush encounter** — returning to the record's district after a cooldown spawns the nemesis (plus optional ally) near the player outside missions; the encounter is recorded and cleaned up on resolution.
-- [ ] **A6 Outcome loop** — winning or escaping updates the record: surviving with a scar flag and increased hate, or death setting status `dead` and transferring a reduced grudge to one related record.
-- [ ] **A7 Offline tests** — unit tests cover scoring, tier boundaries, deed weights, encounter eligibility, death propagation and save round-trip; all pass.
-- [ ] **A8 Demo checklist** — a written 10-minute manual demo passes from a clean save on VODKA 0.8.1.
+| ID | Criterion | Status |
+| --- | --- | --- |
+| A1 | Platform capabilities proven | Offline: runtime hooks exercised in tests; VISE installed on VODKA; **in-game manual run pending** (`docs/manual-test-checklist.md`) |
+| A2 | Grudge creation from witnessed deed with generated identity | Implemented + offline-tested |
+| A3 | Persistence across save/reload | Implemented + offline-tested (chunked blob + fallback); in-game save blob path pending manual test |
+| A4 | Escalation across tiers and kindness lowering | Implemented + offline-tested |
+| A5 | Ambush encounter spawns outside mission; cleanup | Runtime flow tested with fake spawn hooks; actual `npc_director` spawn + `TASK_COMBAT_PED` pending in-game manual test |
+| A6 | Outcomes update record/scar/death propagation | Implemented + offline-tested |
+| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip | **Pass: 22/22**, see `docs/test-report.md` |
+| A8 | Written manual demo checklist | `docs/manual-test-checklist.md` written; manual run pending |
 
-## Vertical slices
+## Next step
 
-| Slice | Deliverable (observable) | Scope | Depends on | Size |
-| --- | --- | --- | --- | --- |
-| **S0 Spike 0** | A tiny VISE Luau probe mod runs under VODKA and proves/denies each native, persistence and UI requirement | `docs/native-spike-plan.md` probes P0–P11; report | repo + VISE install | M |
-| **S1 One grudge** | Mistreating a ped creates a named, persistent grudge record and it survives reload | Core domain (record, scoring, names/tempers, config), one deed source, debug list, per-save blob | S0 | M |
-| **S2 He remembers you** | A record at Vengeful+ spawns a resolvable ambush in its district; outcome updates record; name card shows | Encounter state machine, relationship groups, task combat, spawn/cleanup, mission gate, name card | S1 | L (split into S2a eligibility/spawn, S2b resolution/UI) |
-| **S3 Social web** | One relation per record inherits a fraction of a killing's grudge; factions/ranks added as data with visual rank only | Relations, death propagation, faction data | S2 | M |
-| **S4 Living world** | Chronicle feed and simple faction rank changes/promotions for records | Chronicle UI, rank logic | S3 | M |
-| Later (out of POC) | Newspaper/phone app, interrogation, recruits, faction wars, camps/territories, ViceNET bridge | — | after POC | — |
-
-## Decisions to confirm
-
-Reply with corrections or "proceed with recommendations". Inferred assumptions if proceeding:
-
-1. **D2 stack:** VISE + Luau first (fallback ViceHook C++ if Spike 0 fails on VISE-specific features).
-2. **D3 identity:** record-first hybrid; ambient adoption is limited to qualifying direct/witnessed deeds in v1.
-3. **D4 v1 scope:** "Grudge + Ambush" as listed; factions are a tag only; no newspaper/recruits/interrogation yet.
-4. **D6/D11 UI and keys:** overlay name cards/notifications, F8 debug overlay, logs in mod folder.
-5. **D7 persistence:** VISE per-save blob first, JSON file fallback if needed.
-
-## Open questions for the user
-
-1. Should **adopting ambient peds** be in Slice 1, or should Slice 1 only create records for pre-spawned test peds? (Recommendation: ambient adoption in Slice 1, restricted to direct victim/witness within a small radius, because it is the natural play pattern.)
-2. Do you want the first playable demo to be a specific scripted scenario (a particular district/gang) or free-roam discovery? (Recommendation: free-roam discovery in a chosen district, with a debug trigger for repeatable testing.)
-3. Any naming preference beyond "enRAGE VI" for the in-game mod name and debug key prefixes? (Recommendation: keep `enRAGE VI` as working name, prefix `evi` in code and logs.)
-4. Should we set up a local test save copy and a repeatable save/backup convention as part of Spike 0? (Recommendation: yes, a `saves/` backup folder outside git.)
+Run `docs/manual-test-checklist.md` in game and report failures/observations. Then choose the next deferred slice (recommended: native interaction prompts + phone newspaper UI, then companion AI for recruits, then holdings/camps).

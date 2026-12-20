@@ -1,37 +1,79 @@
 # enRAGE VI (working title)
 
-> A Nemesis-style living-world mod for GTA VI story mode. Private proof of concept.
-> Status: **scoping** — decisions below are recommendations awaiting confirmation before code is written.
+> A Nemesis-style living-world mod for GTA VI story mode — a GTA VI remake of the RDR2 **enRAGE** design. Private proof of concept.
+> Status: **POC implemented, 22/22 offline tests passing, deployed to VODKA/VISE for in-game manual testing.**
 
-## What this is
+## What it is
 
-An original GTA VI mod in which NPCs the player mistreats become remembered individuals with names, tempers and grudges. Grudges escalate into revenge encounters, nemeses can survive and return scarred, and consequences spread to the people around them. Inspired by the idea of RDR2's enRAGE mod and the Nemesis system; written from scratch for GTA VI.
+NPCs the player crosses become remembered individuals: generated name, one of seven tempers, traits, quirks, a trade, faith, family and a dated backstory. Player deeds (assault, robbery, threats, killings, kindness) move per-NPC grudges through **Resentful -> Vengeful -> Murderous** tiers. Nemeses who survive return scarred and angrier; the dead pass their grudges to kin and friends. Eight factions run full four-rank hierarchies with promotions, succession, supplies, treasuries and wars. Interrogation, telegrams, recruits, a daily world tick, a chronicle and per-district newspapers round out the enRAGE feature set. Everything runs on deterministic local rules and authored content.
 
-## Target environment
+## POC feature summary
 
-- GTA VI Xbox Series build `1.0.2.1` (`game_scarlett_master.exe`) on Windows.
-- Compatibility layer: VODKA v0.8.1.
-- Framework: VISE (`vise-luau.asi` + `vise_core.dll`), Luau first; C++20 VISE plugin only if the Lua core hits a measured limit.
-- Story mode, offline only.
+- **Identity + grudges + social propagation + factions/hierarchy/wars + interrogation + telegraphs + recruits + encounters + newspapers/chronicle + daily simulation** in a pure Luau core (`mod/lib/evi_world.luau`).
+- **Runtime for GTA VI 1.0.2.1 on VODKA + VISE**: tracks nearest ped, adopts ambient peds on damage, applies Assault/Killing deeds, spawns ambush nemeses with VISE `npc_director` and orders `TASK_COMBAT_PED`, resolves killed/survived/escaped/player-died/aborted outcomes, gates encounters during story missions, detects day rollover from the game clock, and persists the world per story save using chunked VISE save blobs (`EVIW1` codec, <= 15 chunks + manifest) with `vise.storage` fallback.
+- **HUD + debug**: name card on encounter, toast notifications, **F8** debug panel (records, top nemeses, chronicle, active encounter), and a **F4 VISE Menu -> Extensions & Custom Menus -> enRAGE VI** page with actions to simulate deeds, trigger ambush, advance day, interrogate, telegraph, recruit, print chronicle/newspaper/factions, toggle debug, reset world.
 
-## Repository scope
+## Repository layout
 
-This repository contains the mod source, scoping documents, tests and tooling only. Game files, VODKA runtime files, Anchor instruction files and project research live outside this repository and must not be added to it. The repository is nested in the game folder for local convenience; git is initialised in `enrage-vi/`, not in the parent directory.
+```
+enrage-vi/
+  README.md  SCOPE.md  PROJECT.md  TODO.md
+  docs/
+    architecture.md            implemented architecture and data model
+    manual-test-checklist.md   in-game VODKA/VISE test steps
+    test-report.md             offline test + validation evidence
+    adr/                       ADR-0001 stack, ADR-0002 record-first identity
+  mod/
+    enrage_vi.luau             VISE entry script (wires runtime + HUD)
+    lib/
+      evi_data.luau            authored content and tuning
+      evi_rng.luau             deterministic Park-Miller RNG
+      evi_world.luau           pure domain core
+      evi_codec.luau           compact world codec (EVIW1)
+      evi_persist.luau         chunked per-save persistence
+      evi_presenter.luau       cards, toasts, newspapers, chronicle, debug text
+      evi_runtime.luau         VISE/VODKA/GTA VI adapter and hooks
+      evi_json.luau            small JSON helper (tests/tools)
+    tests/                     9 test files, 22 tests (VISE Mod Test Kit)
+  scripts/
+    run-tests.ps1              run offline tests with the VISE Developer SDK
+    package.ps1                stage + zip dist/enrage-vi-poc.zip
+    install-to-vodka.ps1       copy scripts into a VISE-enabled VODKA folder
+```
+
+## Already deployed on this machine (2026-12-19)
+
+- VISE v0.9.1 installed into `C:\Games\GTA-VI\Vodka` (runner bundle, verified `HEALTHY` by `vise-manage.py doctor`).
+- enRAGE VI scripts copied to `C:\Games\GTA-VI\Vodka\scripts\enrage_vi.luau` and `...\scripts\lib\evi_*.luau`; `vise-manage.py scripts list` shows `[ENABLED] enrage_vi.luau`.
+- Launch VODKA / GTA VI story mode, then follow [docs/manual-test-checklist.md](docs/manual-test-checklist.md).
+
+## Run offline tests
+
+```powershell
+# from the repo root; point at the extracted VISE-Developer-SDK-0.9.1-windows-x64 folder
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<path to VISE-Developer-SDK>"
+# or directly:
+& "<sdk>\bin\vise-mod-test.exe" mod --lib "<sdk>\scripts\lib" --natives "<sdk>\profiles\natives.1.0.2.1.json" --plugin "<sdk>\bin\vise-luau.asi"
+```
+
+Result: **22 passed, 0 failed (9 files)**. Static validation: `0 errors, 0 warnings`. Details in [docs/test-report.md](docs/test-report.md).
+
+## Package / install
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1          # dist\enrage-vi-poc.zip + sha256
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1 # deploy into C:\Games\GTA-VI\Vodka
+```
 
 ## Documents
 
-| File | Purpose |
-| --- | --- |
-| [SCOPE.md](SCOPE.md) | Scoping brief: goal, non-goals, recommended decisions, acceptance, slices, questions to confirm |
-| [docs/architecture.md](docs/architecture.md) | Domain model, core loop, encounter state machine, persistence and UI surfaces (strawman) |
-| [docs/native-spike-plan.md](docs/native-spike-plan.md) | Spike 0: the in-game probes that must pass before building the POC |
-| [docs/adr/0001-vise-luau-first.md](docs/adr/0001-vise-luau-first.md) | Proposed decision: VISE + Luau as the starting stack |
-| [docs/adr/0002-record-first-npc-identity.md](docs/adr/0002-record-first-npc-identity.md) | Proposed decision: durable records own identity; peds are materialized for encounters |
-| [TODO.md](TODO.md) | Task and slice tracking |
-| [PROJECT.md](PROJECT.md) | Facts about this repository for agents and contributors |
+- [SCOPE.md](SCOPE.md) — guiding principle (remake enRAGE for GTA VI), implemented pillars, deferred list, decisions, acceptance status
+- [docs/architecture.md](docs/architecture.md) — module map, domain model, encounter state machine, persistence, runtime hooks
+- [docs/manual-test-checklist.md](docs/manual-test-checklist.md) — step-by-step in-game verification on VODKA + VISE
+- [docs/test-report.md](docs/test-report.md) — offline test and static validation evidence
+- [TODO.md](TODO.md) — completed POC work and next slices
+- [PROJECT.md](PROJECT.md) — repository facts for agents
 
-## Next steps
+## Repository boundary
 
-1. Confirm or adjust the decisions in [SCOPE.md](SCOPE.md#decisions-to-confirm).
-2. Install VISE into the VODKA folder and run Spike 0.
-3. Record results in `docs/spike-0-report.md` and start Slice 1 (One Grudge).
+This repository contains mod source, tests, tooling and docs only. Game files, the VODKA runtime (`Vodka/` in the parent directory), Anchor instruction files and the project `research/` folder live outside this repository and are never committed here.

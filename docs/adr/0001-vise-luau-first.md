@@ -1,6 +1,6 @@
 # ADR-0001: Start on VISE + Luau, keep a C++ VISE escape hatch
 
-- Status: proposed (pending confirmation in SCOPE.md D2)
+- Status: accepted (POC implemented on VISE v0.9.1 + Luau)
 - Date: 2026-12-19
 - Deciders: project owner + agent
 

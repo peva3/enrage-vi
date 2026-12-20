@@ -1,6 +1,6 @@
 # ADR-0002: Records own NPC identity; peds are materialized for encounters
 
-- Status: proposed (pending confirmation in SCOPE.md D3)
+- Status: accepted (implemented in the POC)
 - Date: 2026-12-19
 - Deciders: project owner + agent
 

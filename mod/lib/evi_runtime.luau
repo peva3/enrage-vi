@@ -1,0 +1,1187 @@
+--!strict
+-- enRAGE VI runtime adapter: connects the pure world core to VISE, VODKA and
+-- GTA VI 1.0.2.1. Every native call is guarded and isolated behind hooks so
+-- the runtime logic can be tested offline with fakes.
+
+local Data = require("evi_data")
+local World = require("evi_world")
+local Presenter = require("evi_presenter")
+local Persist = require("evi_persist")
+
+local ok_director, NpcDirector = pcall(require, "npc_director")
+if not ok_director then
+    NpcDirector = nil
+end
+
+local Runtime = {}
+Runtime.__index = Runtime
+
+local function safe_call(fn: any, ...: any): (boolean, any, any)
+    if type(fn) ~= "function" then
+        return false, nil, "not_a_function"
+    end
+    return pcall(fn, ...)
+end
+
+local function dist2d(ax: number, ay: number, bx: number, by: number): number
+    local dx = ax - bx
+    local dy = ay - by
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+local function native_call(name: string, signature: string, ...: any): (boolean, any, any)
+    local v = (vise :: any)
+    if type(v) ~= "table" or type(v.native) ~= "table" or type(v.native.call) ~= "function" then
+        return false, nil, "vise.native unavailable"
+    end
+    local ok, a, b = pcall(v.native.call, name, signature, ...)
+    if not ok then
+        return false, nil, a
+    end
+    return true, a, b
+end
+
+local function make_default_hooks(self: any): any
+    return {
+        log = function(message: string)
+            local v = (vise :: any)
+            if type(v) == "table" and type(v.log) == "function" then
+                pcall(v.log, message)
+            end
+        end,
+        pressed_debug = function(): boolean
+            local v = (vise :: any)
+            if type(v) == "table" and type(v.input) == "table" and type(v.input.just_pressed) == "function" then
+                local ok, down = pcall(v.input.just_pressed, "F8")
+                return ok and down == true
+            end
+            return false
+        end,
+        get_player = function(): any?
+            if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
+                return nil
+            end
+            local ok, ped = native_call("PLAYER::PLAYER_PED_ID", "->h")
+            if not ok or type(ped) ~= "string" or not vise.native.handle_valid(ped) then
+                return nil
+            end
+            local ok_pos, x, y, z = native_call("ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true)
+            if not ok_pos then
+                return nil
+            end
+            local ok_h, heading = native_call("ENTITY::GET_ENTITY_HEADING", "h->f32", ped)
+            if not ok_h or type(heading) ~= "number" then
+                heading = 0.0
+            end
+            return { ped = ped, x = x, y = y, z = z, heading = heading }
+        end,
+        get_hour = function(): number?
+            if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
+                return nil
+            end
+            local ok, hour = native_call("CLOCK::GET_CLOCK_HOURS", "->i32")
+            if ok and type(hour) == "number" then
+                return hour
+            end
+            return nil
+        end,
+        mission_active = function(): boolean
+            local v = (vise :: any)
+            if type(v) == "table" and type(v.story) == "table" and type(v.story.is_mission_active) == "function" then
+                local ok, active = pcall(v.story.is_mission_active)
+                return ok and active == true
+            end
+            return false
+        end,
+        nearest_ped = function(x: number, y: number, z: number, radius: number): string?
+            if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
+                return nil
+            end
+            if type(buffer) ~= "table" or type(buffer.create) ~= "function" then
+                return nil
+            end
+            local out = buffer.create(16)
+            local ok, found = native_call(
+                "PED::GET_CLOSEST_PED",
+                "v3,f32,b,b,buf,b,b,b,b->b",
+                x, y, z, radius,
+                true, true, out,
+                false, false, false, false
+            )
+            if not ok or found ~= true then
+                return nil
+            end
+            local candidate = buffer.readstring(out, 0, 16)
+            if type(candidate) ~= "string" or #candidate ~= 16 then
+                return nil
+            end
+            if type(vise.native.handle_valid) == "function" and not vise.native.handle_valid(candidate) then
+                return nil
+            end
+            if self.player ~= nil and candidate == self.player.ped then
+                return nil
+            end
+            return candidate
+        end,
+        ped_model = function(handle: string): string?
+            local ok, model = native_call("ENTITY::GET_ENTITY_MODEL", "h->u64", handle)
+            if ok and type(model) == "string" and #model > 0 then
+                return model
+            end
+            return nil
+        end,
+        ped_health = function(handle: string): number?
+            local ok, health = native_call("ENTITY::GET_ENTITY_HEALTH", "h->i32", handle)
+            if ok and type(health) == "number" then
+                return health
+            end
+            return nil
+        end,
+        ped_exists = function(handle: string): boolean
+            local ok, exists = native_call("ENTITY::DOES_ENTITY_EXIST", "h->b", handle)
+            return ok and exists == true
+        end,
+        ped_dead = function(handle: string): boolean
+            local ok, dead = native_call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", handle, false)
+            if not ok then
+                local ok2, dead2 = native_call("ENTITY::IS_ENTITY_DEAD", "h->b", handle)
+                return ok2 and dead2 == true
+            end
+            return dead == true
+        end,
+        ped_coords = function(handle: string): any?
+            local ok, x, y, z = native_call("ENTITY::GET_ENTITY_COORDS", "h,b->v3", handle, true)
+            if ok then
+                return { x = x, y = y, z = z }
+            end
+            return nil
+        end,
+        damaged_by_player = function(_handle: string, _player_ped: string): boolean
+            -- Health-drop tracking in the runtime is the primary signal.
+            -- The engine native is advisory because its damage-type parameter is unverified.
+            return false
+        end,
+    }
+end
+
+-- ---------------------------------------------------------------------------
+-- Construction and menu
+-- ---------------------------------------------------------------------------
+
+function Runtime.new(opts: any?): any
+    local o = opts or {}
+    local self: any = setmetatable({
+        opts = o,
+        time = 0.0,
+        poll_accum = 0.0,
+        poll_interval = o.poll_interval or 0.5,
+        save_interval = o.save_interval or 2.0,
+        save_accum = 0.0,
+        save_disabled = false,
+        loaded = false,
+        dirty = false,
+        world = nil,
+        debug_overlay = false,
+        toasts = {},
+        name_card = nil,
+        pending_actions = {},
+        player = nil,
+        district_id = Data.DISTRICTS[1].id,
+        mission_active = false,
+        tracked = nil,
+        encounter_handle = nil,
+        encounter_started = 0.0,
+        encounter_escape = 0.0,
+        encounter_spawn_failed = false,
+        spawn_pending = false,
+        cast = nil,
+        last_encounter_attempt = -100.0,
+        last_hour = nil,
+        save_gen = nil,
+        save_backend = nil,
+        bridge = nil,
+        logs = {},
+    }, Runtime)
+    local defaults = make_default_hooks(self)
+    local hooks: any = {}
+    for k, v in pairs(defaults) do
+        hooks[k] = v
+    end
+    if type(o.hooks) == "table" then
+        for k, v in pairs(o.hooks) do
+            hooks[k] = v
+        end
+    end
+    self.hooks = hooks
+    if type(o.log) == "function" then
+        self.log_fn = o.log
+    elseif type(hooks.log) == "function" then
+        self.log_fn = hooks.log
+    else
+        self.log_fn = function(_m: string) end
+    end
+    if o.preloaded_world ~= nil then
+        self.world = o.preloaded_world
+        self.loaded = true
+    end
+    return self
+end
+
+function Runtime:log(message: string)
+    local line = "[evi] " .. message
+    self.logs[#self.logs + 1] = line
+    local ok = pcall(self.log_fn, line)
+    if not ok then
+        -- Logging failures are non-critical; keep going.
+    end
+end
+
+function Runtime:init()
+    if self.opts.enable_menu == false then
+        return
+    end
+    local ok, MenuBridge = pcall(require, "menu_bridge")
+    if not ok or type(MenuBridge) ~= "table" or type(MenuBridge.new) ~= "function" then
+        return
+    end
+    local bridge = MenuBridge.new()
+    local page = bridge:add_menu("enrage_vi", "enRAGE VI", "Nemesis living-world proof of concept controls.")
+    if page ~= nil then
+        page:add_action("simulate_assault", "Simulate assault on nearest ped", "Adopt the nearest ped and apply an Assault deed.", function()
+            self:queue_action("simulate_assault")
+        end)
+        page:add_action("simulate_kill", "Simulate killing nearest nemesis", "Apply a Killing deed to the tracked or top nemesis.", function()
+            self:queue_action("simulate_kill")
+        end)
+        page:add_action("simulate_kindness", "Show kindness to top nemesis", "Lower the top nemesis's hate.", function()
+            self:queue_action("simulate_kindness")
+        end)
+        page:add_action("trigger_ambush", "Trigger ambush now", "Force the highest-hate nemesis to come for you.", function()
+            self:queue_action("trigger_ambush")
+        end)
+        page:add_action("advance_day", "Advance world day", "Cool grudges, run faction wars and publish newspapers.", function()
+            self:queue_action("advance_day")
+        end)
+        page:add_action("interrogate", "Interrogate top nemesis", "Ask the top nemesis about their leader.", function()
+            self:queue_action("interrogate")
+        end)
+        page:add_action("telegraph_peace", "Send peace telegram", "Offer peace to the top nemesis.", function()
+            self:queue_action("telegraph_peace")
+        end)
+        page:add_action("telegraph_threat", "Send threatening telegram", "Threaten the top nemesis.", function()
+            self:queue_action("telegraph_threat")
+        end)
+        page:add_action("recruit", "Recruit top nemesis", "Turn the top nemesis into a recruit.", function()
+            self:queue_action("recruit")
+        end)
+        page:add_action("show_chronicle", "Print chronicle to log", "Write the latest chronicle entries to vise.log.", function()
+            self:queue_action("show_chronicle")
+        end)
+        page:add_action("show_newspaper", "Print local newspaper to log", "Write today's local paper to vise.log.", function()
+            self:queue_action("show_newspaper")
+        end)
+        page:add_action("show_factions", "Print faction status to log", "Write faction leaders, supplies and wars to vise.log.", function()
+            self:queue_action("show_factions")
+        end)
+        page:add_action("toggle_debug", "Toggle debug overlay (F8)", "Show or hide the records/debug panel.", function()
+            self:queue_action("toggle_debug")
+        end)
+        page:add_action("reset_world", "Reset world", "Start a fresh enRAGE VI world.", function()
+            self:queue_action("reset_world")
+        end)
+    end
+    local synced = pcall(function()
+        bridge:sync(true)
+    end)
+    if synced then
+        self.bridge = bridge
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Persistence
+-- ---------------------------------------------------------------------------
+
+function Runtime:_gameui_api(): any?
+    local v = (vise :: any)
+    if type(v) ~= "table" or type(v.gameui) ~= "table" then
+        return nil
+    end
+    if type(v.gameui.save_get) ~= "function" or type(v.gameui.save_set) ~= "function" then
+        return nil
+    end
+    local self_ref = self
+    return {
+        get = function(name: string): string?
+            local ok, gen, payload = pcall(v.gameui.save_get, name)
+            if not ok or type(gen) ~= "number" then
+                return nil
+            end
+            if self_ref.save_gen == nil then
+                self_ref.save_gen = gen
+            end
+            if type(payload) == "string" then
+                return payload
+            end
+            return nil
+        end,
+        set = function(name: string, payload: string?): (boolean, string?)
+            if type(payload) ~= "string" then
+                return true, nil
+            end
+            local gen = self_ref.save_gen
+            if type(gen) ~= "number" then
+                local okg, g = pcall(v.gameui.save_get, Persist.BASE_NAME)
+                if not okg or type(g) ~= "number" then
+                    return false, "no_generation"
+                end
+                gen = g
+                self_ref.save_gen = gen
+            end
+            local ok, result = pcall(v.gameui.save_set, name, gen, payload)
+            if not ok or result ~= true then
+                local ok2, okb, reason = pcall(v.gameui.save_set, name, gen, payload)
+                if ok2 and okb == true then
+                    return true, nil
+                end
+                return false, tostring(reason or result or "save_set_failed")
+            end
+            return true, nil
+        end,
+    }
+end
+
+function Runtime:_default_load_text(): string?
+    local api = self:_gameui_api()
+    if api ~= nil then
+        local ok, text, err = pcall(Persist.load, api)
+        if ok and type(text) == "string" then
+            self.save_backend = "gameui"
+            self:log(string.format("loaded story-save blob (%d bytes)", #text))
+            return text
+        end
+        if ok and err ~= nil and err ~= "empty" and err ~= "bad_manifest" then
+            self:log("story-save blob read failed: " .. tostring(err))
+        end
+        -- A working gameui bridge is still the backend for writes even on a fresh save.
+        local gen_ok, gen = pcall((vise :: any).gameui.save_get, Persist.BASE_NAME)
+        if gen_ok and type(gen) == "number" then
+            self.save_backend = "gameui"
+            if self.save_gen == nil then
+                self.save_gen = gen
+            end
+            return nil
+        end
+    end
+    self.save_backend = "storage"
+    local v = (vise :: any)
+    if type(v) == "table" and type(v.storage) == "table" and type(v.storage.get) == "function" then
+        local ok, text = pcall(v.storage.get, "enrage_vi_world_text")
+        if ok and type(text) == "string" then
+            self:log(string.format("loaded storage world (%d bytes)", #text))
+            return text
+        end
+    end
+    return nil
+end
+
+function Runtime:_default_save_text(text: string): (boolean, string?)
+    if self.save_backend == nil then
+        -- Probe lazily without loading an old world into the current one.
+        local api = self:_gameui_api()
+        if api ~= nil then
+            local ok, gen = pcall((vise :: any).gameui.save_get, Persist.BASE_NAME)
+            if ok and type(gen) == "number" then
+                self.save_backend = "gameui"
+                if self.save_gen == nil then
+                    self.save_gen = gen
+                end
+            end
+        end
+        if self.save_backend == nil then
+            self.save_backend = "storage"
+        end
+    end
+    if self.save_backend == "gameui" then
+        local api = self:_gameui_api()
+        if api ~= nil then
+            local ok, saved, err = pcall(Persist.save, api, text)
+            if ok and saved then
+                return true, nil
+            end
+            self:log("story-save blob write failed: " .. tostring(err or saved))
+        end
+    end
+    local v = (vise :: any)
+    if type(v) == "table" and type(v.storage) == "table" and type(v.storage.set) == "function" then
+        local ok, result = pcall(v.storage.set, "enrage_vi_world_text", text)
+        if ok and result == true then
+            return true, nil
+        end
+    end
+    return false, "no_persistence_backend"
+end
+
+function Runtime:_load_now()
+    if self.loaded then
+        return
+    end
+    local text: string? = nil
+    if type(self.hooks.load_saved_text) == "function" then
+        local ok, loaded = pcall(self.hooks.load_saved_text)
+        if ok and type(loaded) == "string" then
+            text = loaded
+        end
+    else
+        local ok, loaded = pcall(function()
+            return self:_default_load_text()
+        end)
+        if ok and type(loaded) == "string" then
+            text = loaded
+        end
+    end
+    if text ~= nil then
+        local world, err = World.decode(text)
+        if world ~= nil then
+            self.world = world
+            self.loaded = true
+            self.dirty = false
+            self:log(string.format("loaded world: day %d, %d records", world.day, #world.record_order))
+            return
+        end
+        self:log("saved world rejected: " .. tostring(err))
+    end
+    self.world = World.new({ seed = self.opts.seed or Data.WORLD_SEED })
+    self.loaded = true
+    self.dirty = true
+    self:log(string.format("new world created: day %d, %d records", self.world.day, #self.world.record_order))
+end
+
+function Runtime:flush_save(): (boolean, string?)
+    if not self.loaded or self.world == nil then
+        return false, "not_loaded"
+    end
+    if self.save_disabled then
+        return false, "save_disabled"
+    end
+    local text = World.encode(self.world)
+    local saved: boolean = false
+    local err: string? = nil
+    if type(self.hooks.save_text) == "function" then
+        local ok, a, b = pcall(self.hooks.save_text, text)
+        if ok then
+            saved = a == true
+            err = b
+        else
+            err = tostring(a)
+        end
+    else
+        local ok, a, b = pcall(function()
+            return self:_default_save_text(text)
+        end)
+        if ok then
+            saved = a == true
+            err = b
+        else
+            err = tostring(a)
+        end
+    end
+    if saved then
+        self.dirty = false
+        self.save_accum = 0.0
+        return true, nil
+    end
+    local reason = tostring(err or "save_failed")
+    if reason == "no_persistence_backend" and type(self.hooks.save_text) ~= "function" then
+        -- Offline/test hosts without game storage: stop retrying instead of log-spamming.
+        self.save_disabled = true
+        self.dirty = false
+        self:log("persistence unavailable in this host; saves disabled")
+        return false, reason
+    end
+    self:log("save failed: " .. reason)
+    return false, reason
+end
+
+-- ---------------------------------------------------------------------------
+-- Toasts, cards and actions
+-- ---------------------------------------------------------------------------
+
+function Runtime:_toast(text: string?, kind: string?)
+    if text == nil or text == "" then
+        return
+    end
+    local list = self.toasts
+    list[#list + 1] = { text = text, kind = kind or "info", expires = self.time + 5.0 }
+    while #list > 6 do
+        table.remove(list, 1)
+    end
+end
+
+function Runtime:_show_name_card(record: any)
+    if record == nil then
+        return
+    end
+    self.name_card = { card = Presenter.name_card(record, self.world), expires = self.time + 9.0 }
+end
+
+function Runtime:_top_alive_record(include_recruited: boolean?): any?
+    local best: any = nil
+    for _, id in ipairs(self.world.record_order) do
+        local r = self.world.records[id]
+        if r ~= nil and r.status == "alive" then
+            if best == nil or r.hate > best.hate or (r.hate == best.hate and r.id < best.id) then
+                best = r
+            end
+        end
+    end
+    return best
+end
+
+function Runtime:_tracked_record(): any?
+    if self.tracked == nil or self.tracked.record_id == nil then
+        return nil
+    end
+    return self.world.records[self.tracked.record_id]
+end
+
+function Runtime:_adopt_tracked_ped(handle: string?): any?
+    if handle == nil then
+        return nil
+    end
+    local model = Data.MODEL_DEFAULT
+    if type(self.hooks.ped_model) == "function" then
+        local ok, m = pcall(self.hooks.ped_model, handle)
+        if ok and type(m) == "string" and #m > 0 then
+            model = m
+        end
+    end
+    local rec = World.adopt_ambient(self.world, {
+        model = model,
+        district_id = self.district_id,
+        day = self.world.day,
+    })
+    if rec ~= nil then
+        self.tracked.record_id = rec.id
+        self:log(string.format("adopted ambient ped as %s (%s)", rec.name, rec.id))
+    end
+    return rec
+end
+
+function Runtime:_nearest_ped_handle(): string?
+    if self.player == nil or type(self.hooks.nearest_ped) ~= "function" then
+        return nil
+    end
+    local ok, handle = pcall(self.hooks.nearest_ped, self.player.x, self.player.y, self.player.z, 40.0)
+    if ok and type(handle) == "string" and #handle > 0 then
+        return handle
+    end
+    return nil
+end
+
+function Runtime:_ensure_target_record(): any?
+    local rec = self:_tracked_record()
+    if rec ~= nil and rec.status == "alive" then
+        return rec
+    end
+    local handle = self:_nearest_ped_handle()
+    if handle ~= nil then
+        if self.tracked == nil or self.tracked.handle ~= handle then
+            self.tracked = { handle = handle, assault_logged = false, kill_logged = false }
+        end
+        local ok, health = pcall(self.hooks.ped_health, handle)
+        if ok then
+            self.tracked.last_health = health
+        end
+        local adopted = self:_adopt_tracked_ped(handle)
+        if adopted ~= nil then
+            self.tracked.handle = handle
+            return adopted
+        end
+    end
+    return self:_top_alive_record()
+end
+
+function Runtime:_apply_deed_to_record(rec: any?, kind: string)
+    if rec == nil then
+        self:_toast("No target nemesis available.", "warn")
+        self:log("action " .. kind .. " had no target")
+        return nil
+    end
+    local ev = World.apply_deed(self.world, { kind = kind, target_id = rec.id, day = self.world.day, witness = true })
+    if ev ~= nil then
+        self.dirty = true
+        self:_toast(Presenter.toast_for_event(ev, self.world))
+        self:_show_name_card(self.world.records[rec.id])
+        self:log(string.format("%s -> %s: hate %d (%s)", kind, rec.name, ev.new_hate or 0, tostring(ev.new_tier or "")))
+    end
+    return ev
+end
+
+function Runtime:_advance_day()
+    local events = World.advance_day(self.world)
+    self.dirty = true
+    local shown = 0
+    for _, ev in ipairs(events) do
+        if ev.type ~= "day_advanced" and shown < 3 then
+            local text = Presenter.toast_for_event(ev, self.world)
+            self:_toast(text, if ev.type == "war_skirmish" then "danger" else "info")
+            shown += 1
+        end
+    end
+    self:_toast(string.format("Day %d. The city moves on.", self.world.day))
+    self:log(string.format("day advanced to %d (%d events)", self.world.day, #events))
+end
+
+function Runtime:_action_show_chronicle()
+    local lines = Presenter.chronicle_lines(self.world, 15)
+    for _, line in ipairs(lines) do
+        self:log("CHRONICLE " .. line)
+    end
+    self:_toast("Chronicle written to vise.log")
+end
+
+function Runtime:_action_show_newspaper()
+    local text = Presenter.newspaper_text(self.world, self.district_id)
+    for line in string.gmatch(text .. "\n", "(.-)\n") do
+        self:log("NEWS " .. line)
+    end
+    self:_toast("Local newspaper written to vise.log")
+end
+
+function Runtime:_action_show_factions()
+    for _, line in ipairs(Presenter.faction_lines(self.world)) do
+        self:log("FACTION " .. line)
+    end
+    self:_toast("Faction status written to vise.log")
+end
+
+function Runtime:_process_actions()
+    while #self.pending_actions > 0 do
+        local action = table.remove(self.pending_actions, 1)
+        local name = action.name
+        if name == "simulate_assault" then
+            local rec = self:_ensure_target_record()
+            self:_apply_deed_to_record(rec, "assault")
+        elseif name == "simulate_kill" then
+            local rec = self:_tracked_record() or self:_top_alive_record()
+            self:_apply_deed_to_record(rec, "killing")
+        elseif name == "simulate_kindness" then
+            local rec = self:_tracked_record() or self:_top_alive_record()
+            self:_apply_deed_to_record(rec, "kindness")
+        elseif name == "trigger_ambush" then
+            if self.world.active_encounter ~= nil then
+                self:_toast("An encounter is already active.", "warn")
+            elseif self.mission_active then
+                self:_toast("Mission active: ambushes are paused.", "warn")
+            else
+                local id = World.select_encounter(self.world, {
+                    day = self.world.day,
+                    district_id = self.district_id,
+                    in_mission = false,
+                    allow_any = true,
+                })
+                if id == nil then
+                    local rec = self:_top_alive_record()
+                    if rec ~= nil then
+                        if rec.hate < Data.TIER_RESENTFUL then
+                            rec.hate = Data.TIER_RESENTFUL
+                        end
+                        id = rec.id
+                    end
+                end
+                if id ~= nil then
+                    self:_start_encounter(id)
+                else
+                    self:_toast("No living record to ambush you.", "warn")
+                end
+            end
+        elseif name == "advance_day" then
+            self:_advance_day()
+        elseif name == "interrogate" then
+            local rec = self:_top_alive_record()
+            if rec ~= nil then
+                local res = World.interrogate(self.world, rec.id, "leader", self.world.day)
+                if res ~= nil then
+                    self.dirty = true
+                    self:_toast(Presenter.toast_for_event(res, self.world), "info")
+                    self:log("INTERROGATION " .. res.text)
+                end
+            else
+                self:_toast("No one to interrogate.", "warn")
+            end
+        elseif name == "telegraph_peace" or name == "telegraph_threat" or name == "telegraph_payoff" then
+            local rec = self:_top_alive_record()
+            local act = if name == "telegraph_peace" then "peace" elseif name == "telegraph_threat" then "threaten" else "payoff"
+            if rec ~= nil then
+                local res = World.send_telegraph(self.world, rec.id, act, self.world.day)
+                if res ~= nil then
+                    self.dirty = true
+                    self:_toast(string.format("Telegram (%s) sent to %s. Hate: %d", act, res.record_name, res.hate), "info")
+                    self:log("TELEGRAPH " .. act .. " -> " .. res.record_name .. " hate " .. tostring(res.hate))
+                end
+            else
+                self:_toast("No one to wire.", "warn")
+            end
+        elseif name == "recruit" then
+            local rec = self:_top_alive_record()
+            if rec ~= nil then
+                local res, err = World.recruit_record(self.world, rec.id, self.world.day)
+                if res ~= nil then
+                    self.dirty = true
+                    self:_toast(Presenter.toast_for_event(res, self.world), "info")
+                    self:log("RECRUIT " .. res.record_name)
+                else
+                    self:_toast("Recruit failed: " .. tostring(err), "warn")
+                end
+            else
+                self:_toast("No one to recruit.", "warn")
+            end
+        elseif name == "show_chronicle" then
+            self:_action_show_chronicle()
+        elseif name == "show_newspaper" then
+            self:_action_show_newspaper()
+        elseif name == "show_factions" then
+            self:_action_show_factions()
+        elseif name == "toggle_debug" then
+            self.debug_overlay = not self.debug_overlay
+        elseif name == "reset_world" then
+            self:_cleanup_encounter_actors()
+            self.world = World.new({ seed = self.opts.seed or Data.WORLD_SEED })
+            self.tracked = nil
+            self.last_encounter_attempt = -100.0
+            self.dirty = true
+            self:log("world reset")
+            self:_toast("enRAGE VI world reset.")
+        else
+            self:log("unknown action: " .. tostring(name))
+        end
+    end
+end
+
+function Runtime:queue_action(name: string, _payload: any?)
+    self.pending_actions[#self.pending_actions + 1] = { name = name }
+end
+
+-- ---------------------------------------------------------------------------
+-- Encounter lifecycle
+-- ---------------------------------------------------------------------------
+
+function Runtime:_cleanup_encounter_actors()
+    if self.cast ~= nil then
+        pcall(function()
+            self.cast:cleanup("delete")
+        end)
+        self.cast = nil
+    end
+    self.encounter_handle = nil
+    self.encounter_spawn_failed = false
+    self.spawn_pending = false
+    self.encounter_escape = 0.0
+end
+
+function Runtime:_default_spawn(rec: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
+    if NpcDirector == nil or type(NpcDirector.Director) ~= "table" or type(NpcDirector.Director.new) ~= "function" then
+        return false, "npc_director_unavailable"
+    end
+    local cast = NpcDirector.Director.new({ default_cleanup_mode = "delete" })
+    self.cast = cast
+    local heading = player.heading or 0.0
+    local fx = -math.sin(heading)
+    local fy = math.cos(heading)
+    local x = player.x - fx * 22.0
+    local y = player.y - fy * 22.0
+    local z = player.z
+    local model = rec.model or Data.MODEL_DEFAULT
+    local ok, err = pcall(function()
+        cast:spawn_async({
+            model = model,
+            x = x,
+            y = y,
+            z = z,
+            heading = heading,
+            snap_ground = true,
+            block_non_temp_events = false,
+            mission_entity = true,
+            behavior = "none",
+            tag = rec.id,
+            timeout_ms = 5000,
+        }, function(ped: string?, spawn_err: string?)
+            if ped ~= nil then
+                if player ~= nil and player.ped ~= nil then
+                    pcall(NpcDirector.set_combat_target, ped, player.ped)
+                end
+                on_ready(ped, nil)
+            else
+                on_ready(nil, spawn_err or "spawn_failed")
+            end
+        end)
+    end)
+    if not ok then
+        return false, tostring(err)
+    end
+    return true, nil
+end
+
+function Runtime:_start_encounter(record_id: string): boolean
+    local rec = self.world.records[record_id]
+    if rec == nil then
+        return false
+    end
+    local started = World.begin_encounter(self.world, record_id, self.world.day)
+    if started == nil then
+        return false
+    end
+    self.encounter_handle = nil
+    self.encounter_spawn_failed = false
+    self.spawn_pending = true
+    self.encounter_started = self.time
+    self.encounter_escape = 0.0
+    self.last_encounter_attempt = self.time
+    self.dirty = true
+    self:_show_name_card(rec)
+    self:_toast(string.format("%s is coming for you in %s.", rec.name, Data.district(rec.district_id).name), "danger")
+    self:log(string.format("encounter started: %s (%s) in %s", rec.name, rec.id, rec.district_id))
+
+    local function on_ready(ped: string?, err: string?)
+        if not self.spawn_pending and self.world.active_encounter == nil then
+            return
+        end
+        if ped ~= nil then
+            self.encounter_handle = ped
+            self.spawn_pending = false
+            self.encounter_started = self.time
+            self.encounter_spawn_failed = false
+            self:log("encounter ped spawned for " .. rec.name)
+        else
+            self.spawn_pending = false
+            self.encounter_spawn_failed = true
+            self:log("encounter spawn failed: " .. tostring(err))
+        end
+    end
+
+    if type(self.hooks.spawn_nemesis) == "function" then
+        local ok, result, err = pcall(self.hooks.spawn_nemesis, rec, self.player, on_ready)
+        if not ok then
+            self.spawn_pending = false
+            self.encounter_spawn_failed = true
+            self:log("spawn hook error: " .. tostring(result))
+            return false
+        end
+        if result == false then
+            self.spawn_pending = false
+            self.encounter_spawn_failed = true
+            self:log("spawn hook refused: " .. tostring(err))
+            return false
+        end
+        return true
+    end
+    if self.player == nil then
+        self.spawn_pending = false
+        self.encounter_spawn_failed = true
+        return false
+    end
+    local ok, accepted, err = pcall(function()
+        return self:_default_spawn(rec, self.player, on_ready)
+    end)
+    if not ok or accepted ~= true then
+        self.spawn_pending = false
+        self.encounter_spawn_failed = true
+        self:log("default spawn failed: " .. tostring(err or accepted))
+        return false
+    end
+    return true
+end
+
+function Runtime:_finish_encounter(outcome: string): any?
+    local ev = World.resolve_encounter(self.world, outcome, self.world.day)
+    self:_cleanup_encounter_actors()
+    if ev ~= nil then
+        self.dirty = true
+        self:_toast(Presenter.toast_for_event(ev, self.world), if outcome == "killed" then "danger" else "info")
+        self:log(string.format("encounter resolved: %s (%s)", outcome, tostring(ev.record_name)))
+    end
+    return ev
+end
+
+function Runtime:_poll_encounter(step: number)
+    local active = self.world.active_encounter
+    if active ~= nil then
+        if self.mission_active then
+            self:_finish_encounter("aborted")
+            return
+        end
+        if self.encounter_spawn_failed then
+            self:_finish_encounter("aborted")
+            return
+        end
+        if self.encounter_handle ~= nil then
+            local alive = true
+            if type(self.hooks.ped_alive) == "function" then
+                local ok, a = pcall(self.hooks.ped_alive, self.encounter_handle)
+                alive = ok and a == true
+            elseif type(self.hooks.ped_dead) == "function" then
+                local ok, dead = pcall(self.hooks.ped_dead, self.encounter_handle)
+                alive = not (ok and dead == true)
+            end
+            if not alive then
+                self:_finish_encounter("killed")
+                return
+            end
+            if self.player ~= nil and type(self.hooks.ped_coords) == "function" then
+                local ok, coords = pcall(self.hooks.ped_coords, self.encounter_handle)
+                if ok and type(coords) == "table" then
+                    local d = dist2d(self.player.x, self.player.y, coords.x, coords.y)
+                    if d > 85.0 then
+                        self.encounter_escape += step
+                        if self.encounter_escape >= 4.0 then
+                            self:_finish_encounter("escaped")
+                            return
+                        end
+                    else
+                        self.encounter_escape = 0.0
+                    end
+                end
+            end
+            if self.time - self.encounter_started > (self.opts.encounter_timeout or 120.0) then
+                self:_finish_encounter("aborted")
+                return
+            end
+        else
+            if self.time - self.encounter_started > (self.opts.spawn_timeout or 10.0) then
+                self.spawn_pending = false
+                self.encounter_spawn_failed = true
+            end
+        end
+        return
+    end
+    if self.mission_active then
+        return
+    end
+    if self.time - self.last_encounter_attempt < (self.opts.encounter_check_interval or 5.0) then
+        return
+    end
+    self.last_encounter_attempt = self.time
+    local id = World.select_encounter(self.world, {
+        day = self.world.day,
+        district_id = self.district_id,
+        in_mission = self.mission_active,
+    })
+    if id ~= nil then
+        self:_start_encounter(id)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Per-tick polling
+-- ---------------------------------------------------------------------------
+
+function Runtime:_poll_ambient(_step: number)
+    local h = self.hooks
+    if self.player == nil or type(h.nearest_ped) ~= "function" then
+        return
+    end
+    local ok_n, nearest = pcall(h.nearest_ped, self.player.x, self.player.y, self.player.z, 35.0)
+    if not ok_n or type(nearest) ~= "string" or #nearest == 0 then
+        self.tracked = nil
+        return
+    end
+    if self.tracked == nil or self.tracked.handle ~= nearest then
+        local health: number? = nil
+        if type(h.ped_health) == "function" then
+            local ok_h, value = pcall(h.ped_health, nearest)
+            if ok_h and type(value) == "number" then
+                health = value
+            end
+        end
+        self.tracked = {
+            handle = nearest,
+            health = health,
+            assault_logged = false,
+            kill_logged = false,
+            record_id = nil,
+        }
+        return
+    end
+    local tracked = self.tracked
+    if type(h.ped_exists) == "function" then
+        local ok_e, exists = pcall(h.ped_exists, tracked.handle)
+        if ok_e and exists == false then
+            self.tracked = nil
+            return
+        end
+    end
+    local health: number? = nil
+    if type(h.ped_health) == "function" then
+        local ok_h, value = pcall(h.ped_health, tracked.handle)
+        if ok_h and type(value) == "number" then
+            health = value
+        end
+    end
+    local dead = false
+    if type(h.ped_dead) == "function" then
+        local ok_d, value = pcall(h.ped_dead, tracked.handle)
+        dead = ok_d and value == true
+    end
+    local damaged = false
+    if health ~= nil and tracked.health ~= nil and health < tracked.health then
+        damaged = true
+    end
+    if not damaged and type(h.damaged_by_player) == "function" then
+        local ok_b, value = pcall(h.damaged_by_player, tracked.handle, self.player.ped)
+        damaged = ok_b and value == true
+    end
+    if damaged and not tracked.assault_logged then
+        local rec = self:_tracked_record() or self:_adopt_tracked_ped(tracked.handle)
+        if rec ~= nil then
+            tracked.assault_logged = true
+            local ev = World.apply_deed(self.world, { kind = "assault", target_id = rec.id, day = self.world.day, witness = true })
+            if ev ~= nil then
+                self.dirty = true
+                self:_toast(Presenter.toast_for_event(ev, self.world), "danger")
+                self:_show_name_card(self.world.records[rec.id])
+                self:log(string.format("game deed assault -> %s: hate %d", rec.name, ev.new_hate or 0))
+            end
+        end
+    end
+    if (dead or (health ~= nil and tracked.health ~= nil and health <= 0 and tracked.health > 0)) and not tracked.kill_logged then
+        local rec = self:_tracked_record() or self:_adopt_tracked_ped(tracked.handle)
+        if rec ~= nil then
+            tracked.kill_logged = true
+            local ev = World.apply_deed(self.world, { kind = "killing", target_id = rec.id, day = self.world.day, witness = true })
+            if ev ~= nil then
+                self.dirty = true
+                self:_toast(Presenter.toast_for_event(ev, self.world), "danger")
+                self:_show_name_card(self.world.records[rec.id])
+                self:log(string.format("game deed killing -> %s", rec.name))
+            end
+        end
+    end
+    tracked.health = health
+end
+
+function Runtime:_poll_game(step: number)
+    local h = self.hooks
+    if type(h.mission_active) == "function" then
+        local ok, active = pcall(h.mission_active)
+        local now_active = ok and active == true
+        if now_active ~= self.mission_active then
+            self:log("mission active: " .. tostring(now_active))
+        end
+        self.mission_active = now_active
+    end
+    if type(h.get_hour) == "function" then
+        local ok, hour = pcall(h.get_hour)
+        if ok and type(hour) == "number" then
+            if self.last_hour ~= nil and hour < self.last_hour - 12 then
+                self:_advance_day()
+            end
+            self.last_hour = hour
+        end
+    end
+    if type(h.get_player) == "function" then
+        local ok, player = pcall(h.get_player)
+        if ok and type(player) == "table" and type(player.x) == "number" and type(player.y) == "number" then
+            self.player = player
+            local new_district = Data.nearest_district(player.x, player.y)
+            if new_district ~= self.district_id then
+                self.district_id = new_district
+                self:log("district: " .. Data.district(new_district).name)
+            end
+        else
+            self.player = nil
+        end
+    else
+        self.player = nil
+    end
+    if self.player ~= nil then
+        self:_poll_ambient(step)
+        self:_poll_encounter(step)
+    end
+end
+
+function Runtime:tick(dt: number)
+    if not self.loaded then
+        self:_load_now()
+    end
+    local step = if type(dt) == "number" and dt > 0 and dt < 1.0 then dt else (1.0 / 60.0)
+    self.time += step
+    -- Drop expired toasts and name card.
+    local live: { any } = {}
+    for _, t in ipairs(self.toasts) do
+        if t.expires > self.time then
+            live[#live + 1] = t
+        end
+    end
+    self.toasts = live
+    if self.name_card ~= nil and self.name_card.expires <= self.time then
+        self.name_card = nil
+    end
+    -- F8 debug toggle and F4-style menu bridge.
+    if type(self.hooks.pressed_debug) == "function" then
+        local ok, pressed = pcall(self.hooks.pressed_debug)
+        if ok and pressed == true then
+            self.debug_overlay = not self.debug_overlay
+        end
+    end
+    if self.bridge ~= nil then
+        pcall(function()
+            self.bridge:poll()
+        end)
+    end
+    self:_process_actions()
+    if self.cast ~= nil then
+        pcall(function()
+            self.cast:tick(step)
+        end)
+    end
+    self.poll_accum += step
+    if self.poll_accum >= self.poll_interval then
+        self.poll_accum = 0.0
+        self:_poll_game(self.poll_interval)
+    end
+    self.save_accum += step
+    if self.dirty and self.save_accum >= self.save_interval then
+        self:flush_save()
+    end
+end
+
+function Runtime:get_overlay_state(): any
+    if self.world == nil then
+        return {
+            debug_overlay = self.debug_overlay,
+            toasts = self.toasts,
+            name_card = nil,
+            debug_lines = { "enRAGE VI loading..." },
+        }
+    end
+    local tracked_name: string? = nil
+    local rec = self:_tracked_record()
+    if rec ~= nil then
+        tracked_name = rec.name
+    end
+    local debug_lines = Presenter.debug_lines(self.world, {
+        district_id = self.district_id,
+        mission_active = self.mission_active,
+        tracked_name = tracked_name,
+    })
+    return {
+        debug_overlay = self.debug_overlay,
+        toasts = self.toasts,
+        name_card = if self.name_card ~= nil then self.name_card.card else nil,
+        debug_lines = debug_lines,
+        active_encounter = self.world.active_encounter,
+    }
+end
+
+function Runtime:cleanup(reason: string?)
+    if reason == "shutdown" then
+        return
+    end
+    self:_cleanup_encounter_actors()
+    if self.loaded and self.dirty then
+        self:flush_save()
+    end
+end
+
+return Runtime

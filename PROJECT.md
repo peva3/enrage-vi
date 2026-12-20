@@ -4,36 +4,50 @@
 
 ## What this repository is
 
-Private proof-of-concept repository for **enRAGE VI** (working title), a Nemesis-style living-world mod for GTA VI story mode: persistent named NPCs, grudges, revenge encounters and consequences.
+Private proof-of-concept repository for **enRAGE VI** (working title), a GTA VI remake of the RDR2 enRAGE living-world / Nemesis system. Story mode only. Guiding principle: keep enRAGE's design choices and breadth; make GTA VI-specific changes only where the platform requires them.
 
 ## Location and boundary
 
-- Local path: `C:\Games\GTA-VI\enrage-vi` (its own git repository nested inside the game directory for convenience).
+- Local path: `C:\Games\GTA-VI\enrage-vi` (own git repository nested inside the game directory for convenience).
 - GitHub: `peva3/enrage-vi` (private).
-- **Must never be committed here:** GTA VI game files (`game_scarlett_master.exe`, `*.rpf`, `data/`, `pack/`, Xbox DLLs, config/xvd/pri files), the `Vodka/` runtime, Anchor instruction files (`AGENTS.md`, `skills/`, `routing.json`, `STARTUP.md`, platform configs) and the project's `research/` folder. They live in the parent directory and stay untracked.
+- **Must never be committed here:** GTA VI game files, the `Vodka/` runtime, Anchor instruction files and the parent project's `research/` folder. They stay in the parent directory.
 
 ## Runtime and tooling
 
-- Target game build: GTA VI Xbox Series `1.0.2.1` (`game_scarlett_master.exe`) on Windows via **VODKA v0.8.1** at `C:\Games\GTA-VI\Vodka`.
-- Mod framework: **VISE** (Luau first; C++20 fallback). Install VISE for VODKA before Spike 0; record exact version and hash in `docs/spike-0-report.md`.
-- Scaffolder: VISE `vise-manage` CLI (`new-mod --lang luau`, `test`, `doctor`). Exact commands to be recorded after Spike 0 P1.
-- No Python/Node/other stack exists in this repository yet.
+- Target game: GTA VI Xbox Series `1.0.2.1` (`game_scarlett_master.exe`) on Windows via **VODKA v0.8.1** at `C:\Games\GTA-VI\Vodka`.
+- Mod framework: **VISE** (Luau; C++20 fallback). v0.9.1 installed into `C:\Games\GTA-VI\Vodka` on 2026-12-19 (`vise-manage.py doctor` healthy). Mod scripts deployed to `Vodka\scripts\enrage_vi.luau` + `Vodka\scripts\lib\evi_*.luau`.
+- Offline tests: VISE Developer SDK 0.9.1 (`vise-mod-test.exe` + `vise-luau.asi` + `scripts/lib` + `profiles/natives.1.0.2.1.json`). Script: `scripts\run-tests.ps1`.
+- Static validation: VISE `scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check`.
+- Packaging: `scripts\package.ps1` -> `dist\enrage-vi-poc.zip` (gitignored).
 
 ## Layout
 
-- `README.md`, `SCOPE.md`, `PROJECT.md`, `TODO.md` — overview, scoping brief, repo facts, task tracking.
-- `docs/architecture.md` — strawman architecture and domain model.
-- `docs/native-spike-plan.md` — Spike 0 probes and report template.
-- `docs/adr/` — proposed architecture decisions.
-- `src/`, `tests/` — to be created by the VISE Luau scaffold in Spike 0.
+- `SCOPE.md`, `README.md`, `PROJECT.md`, `TODO.md` — scoping, overview, repo facts, tracking.
+- `docs/` — architecture, manual test checklist, test report, ADRs.
+- `mod/enrage_vi.luau` — VISE entry script (runtime wiring + HUD overlay).
+- `mod/lib/evi_*.luau` — 8 modules: data, rng, world, codec, persist, presenter, runtime, json.
+- `mod/tests/*.test.luau` — 9 test files, 22 offline tests.
 
-## Status
+## Commands
 
-- 2026-12-19: Repository created privately; scoping package drafted. Next: user confirms `SCOPE.md`, then Spike 0.
-- Licensing and public-release considerations are intentionally out of scope for this POC.
+```powershell
+# offline tests (22 passed, 0 failed expected)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<extracted VISE Developer SDK>"
+# package
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
+# deploy into VODKA (VISE must be installed there)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
+```
+
+## Status (2026-12-19)
+
+- POC implemented: full enRAGE pillar set in pure core + VISE/VODKA runtime adapter; 22/22 offline tests pass; static validation clean; packaged; deployed to local VODKA/VISE.
+- **In-game manual verification pending** (`docs/manual-test-checklist.md`). Real native spawn/combat/damage/save-blob behaviour has not yet been observed in a running game by the agent.
+- Public release / licensing matters deferred until before any public release.
 
 ## Agent notes
 
-- Read `SCOPE.md` and `docs/architecture.md` before writing code; the ADRs are proposals, not yet accepted.
-- Keep legal concerns out of the POC scope per project owner direction; do not add legal checklists to scoping or slices.
-- Prefer original implementations; do not copy code or content from other mods. Third-party API references may be used for compatibility.
+- Read `SCOPE.md` and `docs/architecture.md` first. Keep legal concerns out of POC scoping per project owner direction.
+- Never copy code/assets from enRAGE or other mods; implement original code against VISE public APIs.
+- Keep the pure core (`evi_world`, `evi_data`, `evi_rng`, `evi_codec`, `evi_presenter`, `evi_persist`) free of VISE/game calls so offline tests stay possible. Native/UI access belongs in `evi_runtime.luau` / `enrage_vi.luau`.
+- Tests run per file with a 120k-step per-callback budget; keep each test file modest and use the compact `EVIW1` codec (not JSON) for world persistence.

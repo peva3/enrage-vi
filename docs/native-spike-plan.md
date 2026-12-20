@@ -1,5 +1,7 @@
 # Spike 0 — Platform Probe Plan
 
+> **Historical planning document.** The POC was implemented directly with injectable runtime hooks and offline tests instead of a separate probe mod; native-dependent behaviour (ped spawn, combat task, damage/death, save blobs) is now verified through the manual checklist in `docs/manual-test-checklist.md`. Keep this file as the record of what needed proving.
+
 > Purpose: prove or deny every platform capability the POC depends on before writing the simulation. Output: a tiny VISE Luau probe mod, raw log notes, and `docs/spike-0-report.md`. No simulation code is written until this passes or a fallback is chosen.
 
 ## Preconditions
