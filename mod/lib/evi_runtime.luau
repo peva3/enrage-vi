@@ -107,6 +107,55 @@ local function make_default_hooks(self: any): any
             end
             return false
         end,
+        -- Composite safety gate: true while the base game is in a state where
+        -- spawned actors, prompts, hints or ambient adoption could interfere
+        -- (story mission, cutscene, screen fade, pause/frontend, player dead
+        -- or control taken away). Offline hosts have no valid player handle
+        -- and therefore fail open; live game handles are validated first.
+        game_busy = function(): (boolean, string?)
+            local v = (vise :: any)
+            if type(v) == "table" and type(v.story) == "table" and type(v.story.is_mission_active) == "function" then
+                local ok, active = pcall(v.story.is_mission_active)
+                if ok and active == true then
+                    return true, "mission"
+                end
+            end
+            if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
+                return false, nil
+            end
+            local ok_ped, player_ped = native_call("PLAYER::PLAYER_PED_ID", "->h")
+            if not ok_ped or type(player_ped) ~= "string" or #player_ped ~= 16 or not vise.native.handle_valid(player_ped) then
+                return false, nil
+            end
+            local ok_cut, cutscene = native_call("ANIMSCENE::_IS_CUTSCENE_PLAYING", "->b")
+            if ok_cut and cutscene == true then
+                return true, "cutscene"
+            end
+            local ok_fo, faded = native_call("CAMERA::IS_SCREEN_FADED_OUT", "->b")
+            if ok_fo and faded == true then
+                return true, "fade"
+            end
+            local ok_fout, fading_out = native_call("CAMERA::IS_SCREEN_FADING_OUT", "->b")
+            if ok_fout and fading_out == true then
+                return true, "fade"
+            end
+            local ok_fin, fading_in = native_call("CAMERA::IS_SCREEN_FADING_IN", "->b")
+            if ok_fin and fading_in == true then
+                return true, "fade"
+            end
+            local ok_idx, pid = native_call("PLAYER::GET_PLAYER_INDEX", "->i32")
+            if ok_idx and type(pid) == "number" then
+                local ok_ctrl, ctrl = native_call("PLAYER::IS_PLAYER_CONTROL_ON", "i32->b", pid)
+                if ok_ctrl and ctrl ~= true then
+                    return true, "no_control"
+                end
+                local ok_play, playing = native_call("PLAYER::IS_PLAYER_PLAYING", "i32->b", pid)
+                if ok_play and playing ~= true then
+                    return true, "not_playing"
+                end
+            end
+            return false, nil
+        end,
         nearest_ped = function(x: number, y: number, z: number, radius: number): string?
             if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
                 return nil
@@ -136,6 +185,58 @@ local function make_default_hooks(self: any): any
                 return nil
             end
             return candidate
+        end,
+        -- Ambient adoption guard: never adopt players, non-humans, mission or
+        -- scripted/random-event peds, or peds already riding in vehicles.
+        -- Fails open when the host has no valid local player handle (tests).
+        ped_eligible = function(handle: string): boolean
+            if type(handle) ~= "string" or #handle == 0 then
+                return false
+            end
+            if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
+                return true
+            end
+            local ok_ped, player_ped = native_call("PLAYER::PLAYER_PED_ID", "->h")
+            if not ok_ped or type(player_ped) ~= "string" or #player_ped ~= 16 or not vise.native.handle_valid(player_ped) then
+                return true
+            end
+            local ok_player, is_player = native_call("PED::IS_PED_A_PLAYER", "h->b", handle)
+            if ok_player and is_player == true then
+                return false
+            end
+            local ok_human, human = native_call("PED::IS_PED_HUMAN", "h->b", handle)
+            if ok_human and human ~= true then
+                return false
+            end
+            local ok_mission, mission = native_call("ENTITY::IS_ENTITY_A_MISSION_ENTITY", "h->b", handle)
+            if ok_mission and mission == true then
+                return false
+            end
+            local ok_vehicle, in_vehicle = native_call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", handle, false, false, false)
+            if ok_vehicle and in_vehicle == true then
+                return false
+            end
+            return true
+        end,
+        ped_in_combat = function(handle: string, player_ped: string): boolean?
+            if type(handle) ~= "string" or type(player_ped) ~= "string" or #player_ped ~= 16 then
+                return nil
+            end
+            local ok, fighting = native_call("PED::IS_PED_IN_COMBAT", "h,h->b", handle, player_ped)
+            if ok then
+                return fighting == true
+            end
+            return nil
+        end,
+        player_in_vehicle = function(player_ped: string): boolean?
+            if type(player_ped) ~= "string" or #player_ped ~= 16 then
+                return nil
+            end
+            local ok, in_vehicle = native_call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", player_ped, false, false, false)
+            if ok then
+                return in_vehicle == true
+            end
+            return nil
         end,
         ped_model = function(handle: string): string?
             local ok, model = native_call("ENTITY::GET_ENTITY_MODEL", "h->u64", handle)
@@ -170,10 +271,25 @@ local function make_default_hooks(self: any): any
             end
             return nil
         end,
-        damaged_by_player = function(_handle: string, _player_ped: string): boolean
-            -- Health-drop tracking in the runtime is the primary signal.
-            -- The engine native is advisory because its damage-type parameter is unverified.
-            return false
+        -- Corroborated 1.0.2.1 ABI: (entity, culprit, true, false) -> b.
+        -- Returns nil when there is no live local player handle (offline test
+        -- hosts), so the runtime can fall back to its injected health-drop tests.
+        damaged_by_player = function(handle: string, player_ped: string): boolean?
+            if type(handle) ~= "string" or type(player_ped) ~= "string" or #player_ped ~= 16 then
+                return nil
+            end
+            if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
+                return nil
+            end
+            local ok_ped, local_ped = native_call("PLAYER::PLAYER_PED_ID", "->h")
+            if not ok_ped or type(local_ped) ~= "string" or #local_ped ~= 16 or not vise.native.handle_valid(local_ped) then
+                return nil
+            end
+            local ok, damaged = native_call("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", "h,h,b,b->b", handle, player_ped, true, false)
+            if ok then
+                return damaged == true
+            end
+            return nil
         end,
         show_hint = function(title: string, body: string)
             if GameUILib ~= nil and type(GameUILib.hint) == "function" then
@@ -238,9 +354,7 @@ local function make_default_hooks(self: any): any
                 return false
             end
             local req = Speech.build_request(context_hash, force_id, Speech.VARIATION_ANY)
-            local ok, result = pcall(function()
-                return vise.native.call("AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE", "h,buf->b", ped, req)
-            end)
+            local ok, result = native_call("AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE", "h,buf->b", ped, req)
             return ok and (result == true or result == 1)
         end,
     }
@@ -273,6 +387,9 @@ function Runtime.new(opts: any?): any
         player = nil,
         district_id = Data.DISTRICTS[1].id,
         mission_active = false,
+        game_busy = false,
+        busy_reason = nil,
+        safety_blocks = 0,
         tracked = nil,
         encounter_handle = nil,
         encounter_ally_handles = {},
@@ -647,13 +764,18 @@ function Runtime:_toast(text: string?, kind: string?)
 end
 
 function Runtime:_show_name_card(record: any)
-    if record == nil then
+    if record == nil or self.game_busy then
         return
     end
     self.name_card = { card = Presenter.name_card(record, self.world, self.current_hour or 12), expires = self.time + 9.0 }
 end
 
 function Runtime:_hint(title: string, body: string)
+    -- Never touch the game's native hint box during missions, cutscenes,
+    -- fades or while the player has no control: it can replace a mission hint.
+    if self.game_busy then
+        return
+    end
     if type(self.hooks.show_hint) == "function" then
         pcall(self.hooks.show_hint, title, body)
     end
@@ -664,7 +786,7 @@ end
 -- line for the context the call simply returns false and the subtitle/hint
 -- text still covers the interaction.
 function Runtime:_speak(ped: string?, kind: string): boolean
-    if not self.speech_enabled then
+    if not self.speech_enabled or self.game_busy then
         return false
     end
     if type(ped) ~= "string" or #ped ~= 16 then
@@ -714,8 +836,74 @@ function Runtime:_tracked_record(): any?
     return self.world.records[self.tracked.record_id]
 end
 
+function Runtime:_is_own_actor(handle: string?): boolean
+    if type(handle) ~= "string" or #handle == 0 then
+        return false
+    end
+    if self.player ~= nil and self.player.ped == handle then
+        return true
+    end
+    if self.encounter_handle == handle then
+        return true
+    end
+    for _, h in pairs(self.encounter_ally_handles or {}) do
+        if h == handle then
+            return true
+        end
+    end
+    for _, comp in pairs(self.companions or {}) do
+        if comp ~= nil and comp.handle == handle then
+            return true
+        end
+    end
+    return false
+end
+
+function Runtime:_ambient_eligible(handle: string?): boolean
+    if type(handle) ~= "string" or #handle == 0 then
+        return false
+    end
+    if self:_is_own_actor(handle) then
+        return false
+    end
+    if type(self.hooks.ped_eligible) == "function" then
+        local ok, eligible = pcall(self.hooks.ped_eligible, handle)
+        if not ok or eligible ~= true then
+            return false
+        end
+    end
+    return true
+end
+
+function Runtime:_player_in_vehicle(): boolean
+    if self.player == nil or type(self.player.ped) ~= "string" then
+        return false
+    end
+    if type(self.hooks.player_in_vehicle) == "function" then
+        local ok, in_vehicle = pcall(self.hooks.player_in_vehicle, self.player.ped)
+        return ok and in_vehicle == true
+    end
+    return false
+end
+
+function Runtime:_enter_safety_pause()
+    if self.world ~= nil and self.world.active_encounter ~= nil then
+        self:_finish_encounter("aborted")
+    end
+    self:_cleanup_encounter_actors()
+    local has_companions = self.companion_cast ~= nil or next(self.companions or {}) ~= nil
+    if has_companions then
+        self:_cleanup_companions()
+        self:log("safety gate: dismissed companions for mission/cutscene")
+    end
+    self:_remove_prompt()
+    self.tracked = nil
+    self.encounter_escape = 0.0
+    self.name_card = nil
+end
+
 function Runtime:_adopt_tracked_ped(handle: string?): any?
-    if handle == nil then
+    if handle == nil or self.game_busy or not self:_ambient_eligible(handle) then
         return nil
     end
     local model = Data.MODEL_DEFAULT
@@ -738,11 +926,17 @@ function Runtime:_adopt_tracked_ped(handle: string?): any?
 end
 
 function Runtime:_nearest_ped_handle(): string?
-    if self.player == nil or type(self.hooks.nearest_ped) ~= "function" then
+    if self.game_busy or self.player == nil or type(self.hooks.nearest_ped) ~= "function" then
         return nil
     end
     local ok, handle = pcall(self.hooks.nearest_ped, self.player.x, self.player.y, self.player.z, 40.0)
-    if ok and type(handle) == "string" and #handle > 0 then
+    if ok and type(handle) == "string" and #handle > 0 and self:_ambient_eligible(handle) then
+        if type(self.hooks.ped_dead) == "function" then
+            local ok_d, dead = pcall(self.hooks.ped_dead, handle)
+            if ok_d and dead == true then
+                return nil
+            end
+        end
         return handle
     end
     return nil
@@ -1028,6 +1222,12 @@ end
 -- ---------------------------------------------------------------------------
 
 function Runtime:_default_spawn_companion(rec: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
+    if self.game_busy then
+        return false, "game_busy"
+    end
+    if self:_player_in_vehicle() then
+        return false, "player_in_vehicle"
+    end
     if NpcDirector == nil or type(NpcDirector.Director) ~= "table" or type(NpcDirector.Director.new) ~= "function" then
         return false, "npc_director_unavailable"
     end
@@ -1070,6 +1270,16 @@ function Runtime:_default_spawn_companion(rec: any, player: any, on_ready: (stri
 end
 
 function Runtime:_call_recruit(record_id: string?): boolean
+    if self.game_busy then
+        self:log("companion spawn blocked: game_busy")
+        self:_toast("Paused during mission or cutscene.", "warn")
+        return false
+    end
+    if self:_player_in_vehicle() then
+        self:log("companion spawn blocked: player_in_vehicle")
+        self:_toast("Get out of the vehicle before calling a recruit.", "warn")
+        return false
+    end
     for _, rid in ipairs(self.world.recruits or {}) do
         if (record_id == nil or rid == record_id) and self.companions[rid] == nil then
             local rec = self.world.records[rid]
@@ -1120,6 +1330,9 @@ function Runtime:_call_recruit(record_id: string?): boolean
 end
 
 function Runtime:_poll_companions()
+    if self.game_busy then
+        return
+    end
     local gone: { string } = {}
     for rid, comp in pairs(self.companions) do
         local alive = true
@@ -1163,9 +1376,13 @@ function Runtime:_remove_prompt()
 end
 
 function Runtime:_poll_prompt()
+    if self.game_busy then
+        self:_remove_prompt()
+        return
+    end
     local desired: any = nil
     local active = self.world.active_encounter
-    if active ~= nil and self.encounter_handle ~= nil and not self.encounter_spawn_failed and not self.mission_active and self.player ~= nil then
+    if active ~= nil and self.encounter_handle ~= nil and not self.encounter_spawn_failed and self.player ~= nil then
         local rec = self.world.records[active.record_id]
         if rec ~= nil and rec.status == "alive" then
             local near = true
@@ -1248,7 +1465,7 @@ function Runtime:_poll_prompt()
 end
 
 function Runtime:_update_world_labels()
-    if not self.name_tags_enabled or type(self.hooks.world_label) ~= "function" then
+    if self.game_busy or not self.name_tags_enabled or type(self.hooks.world_label) ~= "function" then
         return
     end
     local active = self.world.active_encounter
@@ -1268,11 +1485,23 @@ function Runtime:_update_world_labels()
     end
 end
 
+local SAFETY_BLOCKED_ACTIONS = {
+    simulate_assault = true,
+    simulate_kill = true,
+    simulate_kindness = true,
+    trigger_ambush = true,
+    call_recruit = true,
+}
+
 function Runtime:_process_actions()
     while #self.pending_actions > 0 do
         local action = table.remove(self.pending_actions, 1)
         local name = action.name
-        if name == "simulate_assault" then
+        if self.game_busy and SAFETY_BLOCKED_ACTIONS[name] then
+            self.safety_blocks += 1
+            self:log("safety gate blocked action: " .. tostring(name))
+            self:_toast("Paused during mission or cutscene.", "warn")
+        elseif name == "simulate_assault" then
             local rec = self:_ensure_target_record()
             self:_apply_deed_to_record(rec, "assault")
         elseif name == "simulate_kill" then
@@ -1284,8 +1513,12 @@ function Runtime:_process_actions()
         elseif name == "trigger_ambush" then
             if self.world.active_encounter ~= nil then
                 self:_toast("An encounter is already active.", "warn")
-            elseif self.mission_active then
-                self:_toast("Mission active: ambushes are paused.", "warn")
+            elseif self.game_busy or self.mission_active then
+                self:_toast("Mission or cutscene active: ambushes are paused.", "warn")
+            elseif self:_player_in_vehicle() then
+                self.safety_blocks += 1
+                self:log("safety gate blocked action: trigger_ambush (player_in_vehicle)")
+                self:_toast("Get out of the vehicle before triggering an ambush.", "warn")
             else
                 local id = World.select_encounter(self.world, {
                     day = self.world.day,
@@ -1406,6 +1639,12 @@ function Runtime:_cleanup_encounter_actors()
 end
 
 function Runtime:_default_spawn_ally(ally: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
+    if self.game_busy then
+        return false, "game_busy"
+    end
+    if self:_player_in_vehicle() then
+        return false, "player_in_vehicle"
+    end
     if NpcDirector == nil or self.cast == nil then
         return false, "no_encounter_director"
     end
@@ -1486,6 +1725,12 @@ function Runtime:_spawn_encounter_allies_if_needed()
 end
 
 function Runtime:_default_spawn(rec: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
+    if self.game_busy then
+        return false, "game_busy"
+    end
+    if self:_player_in_vehicle() then
+        return false, "player_in_vehicle"
+    end
     if NpcDirector == nil or type(NpcDirector.Director) ~= "table" or type(NpcDirector.Director.new) ~= "function" then
         return false, "npc_director_unavailable"
     end
@@ -1529,6 +1774,14 @@ function Runtime:_default_spawn(rec: any, player: any, on_ready: (string?, strin
 end
 
 function Runtime:_start_encounter(record_id: string): boolean
+    if self.game_busy then
+        self:log("safety gate blocked encounter start")
+        return false
+    end
+    if self:_player_in_vehicle() then
+        self:log("encounter deferred: player in vehicle")
+        return false
+    end
     local rec = self.world.records[record_id]
     if rec == nil then
         return false
@@ -1624,7 +1877,7 @@ end
 function Runtime:_poll_encounter(step: number)
     local active = self.world.active_encounter
     if active ~= nil then
-        if self.mission_active then
+        if self.game_busy or self.mission_active then
             self:_finish_encounter("aborted")
             return
         end
@@ -1672,7 +1925,7 @@ function Runtime:_poll_encounter(step: number)
         end
         return
     end
-    if self.mission_active then
+    if self.game_busy or self.mission_active or self:_player_in_vehicle() then
         return
     end
     if self.time - self.last_encounter_attempt < (self.opts.encounter_check_interval or 5.0) then
@@ -1682,7 +1935,7 @@ function Runtime:_poll_encounter(step: number)
     local id = World.select_encounter(self.world, {
         day = self.world.day,
         district_id = self.district_id,
-        in_mission = self.mission_active,
+        in_mission = self.game_busy or self.mission_active,
     })
     if id ~= nil then
         self:_start_encounter(id)
@@ -1695,15 +1948,34 @@ end
 
 function Runtime:_poll_ambient(_step: number)
     local h = self.hooks
-    if self.player == nil or type(h.nearest_ped) ~= "function" then
+    if self.game_busy or self.player == nil or type(h.nearest_ped) ~= "function" then
+        self.tracked = nil
         return
     end
     local ok_n, nearest = pcall(h.nearest_ped, self.player.x, self.player.y, self.player.z, 35.0)
-    if not ok_n or type(nearest) ~= "string" or #nearest == 0 then
+    if not ok_n or type(nearest) ~= "string" or #nearest == 0 or not self:_ambient_eligible(nearest) then
         self.tracked = nil
         return
     end
     if self.tracked == nil or self.tracked.handle ~= nearest then
+        -- Skip peds that are already dead or already fighting the player when
+        -- first seen (police, mission/random-event enemies, scripted fights).
+        local initial_dead = false
+        if type(h.ped_dead) == "function" then
+            local ok_d, dead = pcall(h.ped_dead, nearest)
+            initial_dead = ok_d and dead == true
+        end
+        if initial_dead then
+            self.tracked = nil
+            return
+        end
+        if type(h.ped_in_combat) == "function" then
+            local ok_c, fighting = pcall(h.ped_in_combat, nearest, self.player.ped)
+            if ok_c and fighting == true then
+                self.tracked = nil
+                return
+            end
+        end
         local health: number? = nil
         if type(h.ped_health) == "function" then
             local ok_h, value = pcall(h.ped_health, nearest)
@@ -1721,6 +1993,10 @@ function Runtime:_poll_ambient(_step: number)
         return
     end
     local tracked = self.tracked
+    if not self:_ambient_eligible(tracked.handle) then
+        self.tracked = nil
+        return
+    end
     if type(h.ped_exists) == "function" then
         local ok_e, exists = pcall(h.ped_exists, tracked.handle)
         if ok_e and exists == false then
@@ -1740,14 +2016,19 @@ function Runtime:_poll_ambient(_step: number)
         local ok_d, value = pcall(h.ped_dead, tracked.handle)
         dead = ok_d and value == true
     end
-    local damaged = false
-    if health ~= nil and tracked.health ~= nil and health < tracked.health then
-        damaged = true
-    end
-    if not damaged and type(h.damaged_by_player) == "function" then
+    local attributed: boolean? = nil
+    if type(h.damaged_by_player) == "function" then
         local ok_b, value = pcall(h.damaged_by_player, tracked.handle, self.player.ped)
-        damaged = ok_b and value == true
+        if ok_b and type(value) == "boolean" then
+            attributed = value
+        end
     end
+    local health_drop = health ~= nil and tracked.health ~= nil and health < tracked.health
+    local damaged = if attributed == true
+        then true
+        elseif attributed == false
+            then false
+            else health_drop
     if damaged and not tracked.assault_logged then
         local rec = self:_tracked_record() or self:_adopt_tracked_ped(tracked.handle)
         if rec ~= nil then
@@ -1762,7 +2043,11 @@ function Runtime:_poll_ambient(_step: number)
             end
         end
     end
-    if (dead or (health ~= nil and tracked.health ~= nil and health <= 0 and tracked.health > 0)) and not tracked.kill_logged then
+    local died = dead or (health ~= nil and tracked.health ~= nil and health <= 0 and tracked.health > 0)
+    -- An explicit "not damaged by the player" answer blocks adopting a ped
+    -- that died from another cause. Once the player has already adopted this
+    -- ped, a nearby death still counts as the killing deed.
+    if died and not tracked.kill_logged and (attributed ~= false or tracked.record_id ~= nil) then
         local rec = self:_tracked_record() or self:_adopt_tracked_ped(tracked.handle)
         if rec ~= nil then
             tracked.kill_logged = true
@@ -1787,6 +2072,31 @@ function Runtime:_poll_game(step: number)
             self:log("mission active: " .. tostring(now_active))
         end
         self.mission_active = now_active
+    end
+    local busy_now = self.mission_active
+    local busy_reason: string? = if busy_now then "mission" else nil
+    if type(h.game_busy) == "function" then
+        local ok, active, reason = pcall(h.game_busy)
+        if ok and active == true then
+            busy_now = true
+            if type(reason) == "string" and reason ~= "" then
+                busy_reason = reason
+            elseif busy_reason == nil then
+                busy_reason = "busy"
+            end
+        end
+    end
+    if busy_now ~= self.game_busy then
+        self.game_busy = busy_now
+        self.busy_reason = if busy_now then (busy_reason or "busy") else nil
+        if busy_now then
+            self:log("safety gate: paused (" .. tostring(self.busy_reason) .. ")")
+            self:_enter_safety_pause()
+        else
+            self:log("safety gate: clear")
+        end
+    elseif busy_now then
+        self.busy_reason = busy_reason or self.busy_reason or "busy"
     end
     if type(h.get_hour) == "function" then
         local ok, hour = pcall(h.get_hour)

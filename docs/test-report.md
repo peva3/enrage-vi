@@ -1,4 +1,4 @@
-# Test Report — 2026-12-19 (expanded build + depth pass + GTA VI-native adaptation + GRUDGE phone app)
+# Test Report — 2026-12-19 (expanded build + depth pass + GTA VI-native adaptation + GRUDGE phone app + safety guardrails)
 
 ## Offline test suite (VISE Mod Test Kit, real Luau plugin + fake game)
 
@@ -14,7 +14,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseS
   --json "$env:TEMP\evi-test-report.json"
 ```
 
-Result: **40 passed, 0 failed (21 files)**, duration ~3–4 s (`vise.mod_test_report.v1`).
+Result: **44 passed, 0 failed (22 files)**, duration ~3–4 s (`vise.mod_test_report.v1`). `scripts/run-tests.ps1` also runs `scripts/validate-safety.ps1` after the suite.
 
 | File | Tests | Coverage |
 | --- | --- | --- |
@@ -23,6 +23,7 @@ Result: **40 passed, 0 failed (21 files)**, duration ~3–4 s (`vise.mod_test_re
 | `tests/core_encounters.test.luau` | 2 | Encounter eligibility/selection by district/mission/hate/truce/cooldown, one-active rule; outcomes killed/survived/escaped/player_died/aborted + scar on survival + succession on kill |
 | `tests/core_world.test.luau` | 2 | 12-day simulation (cooling, faction economies, wars, promotions, newspapers), presenter cards/newspaper/chronicle/debug/faction lines, newspaper reader lines and full faction hierarchy lines |
 | `tests/core_expanded.test.luau` | 3 | 8 gang hideouts per crew (product/cash/guards, reveal, hit operation once/day, product/cash loot + leader robbery deed, seizure by crew war), mask hides deeds unless `unmasked`, wound generation/severity/cap + trauma summary, deterministic routines, spare-in-encounter recruit clears active encounter, debug lines with mask/companions/prompt |
+| `tests/safety_guardrails.test.luau` | 4 | Safety gate pauses/cleans active encounters, companions, prompts, hints and ambient adoption and blocks spawn/target actions during missions/cutscenes/fades; ambient eligibility excludes mission entities, own companions, vehicles, already-fighting and newly-mission-flagged peds; damage attribution rejects external damage/death, falls back to health-drop when native signal is unavailable, records player one-shot kills; vehicle guard defers auto encounters and blocks action/phone spawning until on foot |
 | `tests/runtime_core.test.luau` | 2 | Runtime load/new world, nearest-ped tracking, health-drop → ambient adoption + Assault, death → Killing, persistence save + reload; debug actions: assault, kindness, interrogation, peace/threat messages, advance day, chronicle/local news/factions, F8 toggle, recruit, reset |
 | `tests/runtime_encounters.test.luau` | 2 | Runtime ambush spawn hook → active encounter → killed / escaped / mission abort; auto-selection after check interval with mission gating |
 | `tests/runtime_prompts.test.luau` | 1 | Native prompt created on active nemesis (`INTERROGATE`), presses cycle interrogation questions (leader → stash), weakened nemesis prompt becomes `SPARE & RECRUIT`, pressing it recruits the nemesis, clears the encounter and emits hint/toast/log |
@@ -46,15 +47,38 @@ Result: **40 passed, 0 failed (21 files)**, duration ~3–4 s (`vise.mod_test_re
 python <vise-src>\scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check
 ```
 
-Result: `OK: 11 .luau file(s) checked (0 errors, 0 warnings)` — all 17 native names used resolve in the 1.0.2.1 profile, including the new companion group and speech natives:
-`PLAYER::PLAYER_PED_ID`, `ENTITY::GET_ENTITY_COORDS`, `ENTITY::GET_ENTITY_HEADING`, `CLOCK::GET_CLOCK_HOURS`, `PED::GET_CLOSEST_PED`, `ENTITY::GET_ENTITY_MODEL`, `ENTITY::GET_ENTITY_HEALTH`, `ENTITY::DOES_ENTITY_EXIST`, `PED::IS_PED_DEAD_OR_DYING`, `ENTITY::IS_ENTITY_DEAD`, `PED::GET_PED_GROUP_INDEX`, `PED::SET_PED_AS_GROUP_MEMBER`, `PED::SET_PED_CONFIG_FLAG`, `PED::GET_PED_RELATIONSHIP_GROUP_HASH`, `PED::SET_PED_RELATIONSHIP_GROUP_HASH`, `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE`, plus `prompt_helpers`/`game_ui`/`debug_draw` library natives (validated through the VISE shared libs they wrap).
+Result: `OK: 11 .luau file(s) checked (0 errors, 0 warnings)` — all 29 native names used resolve in the 1.0.2.1 profile and are on the audited safety allowlist: player/entity/ped read queries, cutscene/fade/control safety queries, mission-entity/vehicle/combat/damage attribution guards, companion group/relationship/config setup, and `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE`, plus `prompt_helpers`/`game_ui`/`debug_draw` library natives (validated through the VISE shared libs they wrap).
+
+## Safety guardrail verification (static)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\validate-safety.ps1
+```
+
+Result:
+
+```
+OK: safety validation passed
+  source files checked: 11
+  audited native allowlist: 29 natives (all others rejected)
+  pure core modules isolated: 8 + evi_phone
+  save blob budget: <= 15 chunks + manifest, <= 3500 bytes/chunk
+```
+
+- Native allowlist rejects any unaudited `NAMESPACE::NAME` string in the mod source.
+- Forbidden base-game mutation patterns (mission flow, player/ped/entity mutation/deletes, pause/clock/weather/time-scale/wanted/shock events, global control disabling) are rejected.
+- Pure-core modules (`evi_world`, `evi_data`, `evi_rng`, `evi_codec`, `evi_persist`, `evi_presenter`, `evi_speech`, `evi_json`) must not reference `vise` or game natives; `evi_phone` may only use VISE events.
+- `evi_runtime.luau` must keep exactly one guarded `native.call` invocation and the required safety gate/eligibility markers.
+- `evi_persist.luau` must keep the 15-chunk + manifest / 3500-byte budget.
+- `scripts/patch-phone-kit-input.ps1` may only use the three audited `PAD::` natives, and `install-phone-kit.ps1` must keep applying it.
+- The validator runs inside `run-tests.ps1` and `package.ps1`, so a safety regression fails tests and packaging. Runtime behavior is covered by `tests/safety_guardrails.test.luau` and the S1-S8 manual checks in `docs/manual-test-checklist.md`.
 
 ## Phone app verification (non-live)
 
 - phone-kit 0.3.0 release zip downloaded from the official GitHub release; SHA-256 matched `85332443295f42342b239212cfea98dff1822609f5476ad7ac627c6690140539` before installing into `Vodka` (`plugins\phone-kit.asi`, `plugins\PhoneKit\phone-kit-host.exe`, `scripts\phone_kit_runtime.luau`, `scripts\phone_kit\sdk\*`).
 - **Host preview (WebView2, no game):** `phone-kit-host.exe --vise <preview folder> --demo --render grudge --frames 3` exited 0, logged `WebView2 started`, `opened grudge`, `phone-kit-host ready` with no page errors, and wrote three 690x1206 JPEG frames showing the GRUDGE shell (iFruit status bar, title, pink rule, single-row tabs, single-column content, footer).
 - **Headless Edge CDP harness (mock snapshots, Chromium 158, exact 345x603 CSS viewport at 2x):** 10 cases covering PULSE, TARGETS, TARGET detail, CREWS, WIRE Local/Chronicle/Vigils, ALLIES, LAB and an action-click flow rendered the expected content with zero JS errors, zero horizontal overflow, no offline/fallback view, and toast `Operation complete.` on the action flow. Layout screenshots confirm the single-column large-type design: stacked stat tiles, full-width buttons/rows, horizontally scrollable large tabs, and no clipped content.
-- **Input compatibility patch (v3):** `scripts/patch-phone-kit-input.ps1` patches installed `phone_kit_runtime.luau` to enable and read the game's own control actions (`PAD::IS_CONTROL_PRESSED`) in both control groups 0 and 2, including GTA VI's `INPUT_FRONTEND_NAV_*`, `INPUT_FRONTEND_SELECT` and `INPUT_CELLPHONE_CANCEL`, then disable them again so the stock phone does not react; VISE pad fallback, 0.2 s open settle window, repeat and held-B emergency close are kept. Patched runtime passes Luau syntax validation (0 errors; 2 pre-existing phone-kit noop-stub warnings) and offline mod tests remain 40 passed / 21 files. Controller navigation in the live game is pending the next user run.
+- **Input compatibility patch (v3):** `scripts/patch-phone-kit-input.ps1` patches installed `phone_kit_runtime.luau` to enable and read the game's own control actions (`PAD::IS_CONTROL_PRESSED`) in both control groups 0 and 2, including GTA VI's `INPUT_FRONTEND_NAV_*`, `INPUT_FRONTEND_SELECT` and `INPUT_CELLPHONE_CANCEL`, then disable them again so the stock phone does not react; VISE pad fallback, 0.2 s open settle window, repeat and held-B emergency close are kept. Patched runtime passes Luau syntax validation (0 errors; 2 pre-existing phone-kit noop-stub warnings) and offline mod tests remain 44 passed / 22 files. Controller navigation in the live game is pending the next user run.
 - WebView2 Runtime found at `C:\Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.4370.61`.
 
 ## Deployment verification
@@ -63,6 +87,11 @@ Result: `OK: 11 .luau file(s) checked (0 errors, 0 warnings)` — all 17 native 
 - `scripts\install-phone-kit.ps1` installs phone-kit 0.3.0 into `Vodka` and applies `scripts\patch-phone-kit-input.ps1` to `scripts\phone_kit_runtime.luau`; `scripts\install-to-vodka.ps1` deploys `enrage_vi.luau` + 10 `evi_*.luau` modules to `Vodka\scripts` / `Vodka\scripts\lib` and `mod\phone_app\grudge\*` to `Vodka\scripts\phone_kit\apps\grudge\`; SHA-256 matched after deployment. The installer skips plugin/host copies when the installed bytes already match (so it can run while the game is open).
 - Package: `scripts\package.ps1` produces `dist\enrage-vi-poc.zip` + `.sha256` including the GRUDGE app, phone-kit installer tool and third-party notices.
 
+## Live observations so far
+
+- Observed in `Vodka\vise.log`: GRUDGE tile registered and landed on the home grid, `[phone-kit] opened grudge`, frames rendered on the handset, keyboard navigation worked in GRUDGE (arrows/Enter/Backspace), and closing returned to the phone. Controller input and the full GRUDGE P1-P9 flows remain pending.
+- Safety gate S1-S8 (mission, cutscene/fade, random-event/scripted peds, blocked actions, vehicle guard, reload cleanup, save/load, general free-roam) are pending live verification.
+
 ## Not yet verified (requires the game)
 
-- Live in-game behaviour of: the **GRUDGE iFruit tile insertion/launch**, phone-kit handset render-target swap and WebView2 frame streaming, d-pad/A/B/put-away input, every GRUDGE tab/action, `npc_director` spawn, `TASK_COMBAT_PED`, damage/death observation, native prompt rendering/press (`prompt_helpers`), in-world name tag rendering (`debug_draw`), game hint box (`game_ui.hint`), companion group follow behaviour, `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE` voice/subtitle playback, `vise.gameui.save_get/save_set` blob persistence, and F4/F8 overlay/menu interactions. Offline tests cover runtime logic with injected hooks/fakes; `docs/manual-test-checklist.md` is the in-game script (starting with phone checks P1–P9, plus hideout/street-memorial/agenda/squad checks and V1–V9 for voice reuse). Local voice generation is scoped only (`docs/voice-acting.md`) and has no code yet.
+- Live in-game behaviour of: controller d-pad/A/B/put-away input in GRUDGE, every GRUDGE tab/action, the base-game safety checks S1-S8, `npc_director` spawn, `TASK_COMBAT_PED`, damage/death observation and native damage attribution, native prompt rendering/press (`prompt_helpers`), in-world name tag rendering (`debug_draw`), game hint box (`game_ui.hint`) suppression during busy states, companion group follow behaviour, `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE` voice/subtitle playback, `vise.gameui.save_get/save_set` blob persistence, and F4/F8 overlay/menu interactions. Offline tests cover runtime logic with injected hooks/fakes; `docs/manual-test-checklist.md` is the in-game script (starting with phone checks P1–P9, safety S1-S8, plus hideout/street-memorial/agenda/squad checks and V1–V9 for voice reuse). Local voice generation is scoped only (`docs/voice-acting.md`) and has no code yet.

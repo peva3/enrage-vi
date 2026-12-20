@@ -28,4 +28,14 @@ $plugin = Join-Path $ViseSdkRoot 'bin\vise-luau.asi'
 
 Write-Host "Running enRAGE VI offline tests with $exe"
 & $exe $mod --lib $lib --natives $natives --plugin $plugin
-exit $LASTEXITCODE
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+$safety = Join-Path $PSScriptRoot 'validate-safety.ps1'
+if (Test-Path -LiteralPath $safety) {
+    Write-Host ''
+    Write-Host 'Running enRAGE VI safety validation...'
+    & $safety
+}
+exit 0

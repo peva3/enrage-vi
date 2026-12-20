@@ -515,6 +515,12 @@ function Phone.action(runtime: any, payload: any): any
         end
         return action_result(true, string.format("Hit %s: +%d product, +$%d.", res.hideout_name, res.loot_product or 0, res.loot_cash or 0), "danger")
     elseif action == "call_recruit" then
+        if runtime.game_busy or runtime.mission_active then
+            return action_result(false, "Paused during mission or cutscene.", "warn")
+        end
+        if type(runtime._player_in_vehicle) == "function" and runtime:_player_in_vehicle() then
+            return action_result(false, "Get out of the vehicle before calling a recruit.", "warn")
+        end
         if type(record_id) == "string" and (runtime.companions or {})[record_id] ~= nil then
             return action_result(false, "They are already rolling with you.", "warn")
         end
@@ -541,6 +547,9 @@ function Phone.action(runtime: any, payload: any): any
         runtime:_toggle_debug()
         return { ok = true, message = string.format("Debug overlay %s.", if runtime.debug_overlay then "on" else "off"), kind = "info", debug_overlay = runtime.debug_overlay == true }
     elseif action == "simulate_assault" or action == "simulate_kill" or action == "simulate_kindness" then
+        if runtime.game_busy or runtime.mission_active then
+            return action_result(false, "Paused during mission or cutscene.", "warn")
+        end
         local target: any = nil
         if action == "simulate_assault" then
             target = runtime:_ensure_target_record()
@@ -563,8 +572,11 @@ function Phone.action(runtime: any, payload: any): any
         if w.active_encounter ~= nil then
             return action_result(false, "An encounter is already active.", "warn")
         end
-        if runtime.mission_active then
-            return action_result(false, "Mission active: ambushes are paused.", "warn")
+        if runtime.game_busy or runtime.mission_active then
+            return action_result(false, "Mission or cutscene active: ambushes are paused.", "warn")
+        end
+        if type(runtime._player_in_vehicle) == "function" and runtime:_player_in_vehicle() then
+            return action_result(false, "Get out of the vehicle before triggering an ambush.", "warn")
         end
         runtime:queue_action("trigger_ambush")
         return action_result(true, "Ambush triggered.", "danger")

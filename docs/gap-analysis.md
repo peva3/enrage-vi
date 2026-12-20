@@ -48,7 +48,7 @@
 | Voice | Voices, greet scenes, dialogue | Existing GTA VI ambient voices + scoped local generation | Existing GTA VI ambient voice contexts played on live peds for 9 interaction kinds, toggle; local AI voice generation scoped only (`docs/voice-acting.md`) | **Partial** |
 | Simulation & saves | World simulation, save slices | Daily crew/city tick with per-save persistence | Daily tick (cooling, product/cash economy, agendas, crew wars, hideout seizures, street memorials, newspapers), deterministic RNG, chunked per-save `EVIW2` codec (legacy `EVIW1` decode), `vise.storage` fallback | **Done** (simpler than enRAGE's planning AI) |
 | Settings & content | INI, settings menu, editable JSON content | VISE storage/INI-equivalent settings, content packs | Authored data tables in Luau, F4 debug/actions menu, F8 debug panel; no settings persistence/override file yet | **Partial** |
-| Tests / tooling | Logic/save tests, logs | Offline VISE Mod Test Kit suite + phone-kit host preview and headless DOM checks | 40 offline tests across 21 files, static validator, package/install scripts (including phone-kit installer), manual checklist with GRUDGE phone tests P1–P9; in-game run pending | **Done offline** |
+| Tests / tooling | Logic/save tests, logs | Offline VISE Mod Test Kit suite + safety validator + phone-kit host preview and headless DOM checks | 44 offline tests across 22 files, static Luau + safety allowlist validator, package/install scripts (including phone-kit installer), manual checklist with GRUDGE phone tests P1-P9 and base-game safety checks S1-S8; in-game safety run pending | **Done offline** |
 
 ## 3. Gaps closed in the depth + GTA VI adaptation pass
 

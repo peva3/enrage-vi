@@ -1,6 +1,6 @@
 # Manual In-Game Test Checklist (VODKA + VISE)
 
-> Offline suite: **40/40 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
+> Offline suite: **44/44 tests passing across 22 files**, strict Luau validator + safety validator clean (see `docs/test-report.md` and `docs/safety-guardrails.md`). This checklist covers the live in-game run on VODKA, including the base-game safety checks S1-S8.
 
 ## Current deployment state (local machine, 2026-12-19)
 
@@ -53,6 +53,21 @@ Phone app limitations in this build:
 - Requires **phone-kit 0.3.0** and the Windows WebView2 runtime (installed on this machine). If phone-kit or WebView2 fails, the GRUDGE tile will not appear and the F4/F8 interfaces still work. The host uses ~300–500 MB while an app is open and renders at 15–30 fps (fine for lists/settings).
 - The first GRUDGE build covers the mod menu plus dossiers, burner messages, hideout hits, news/chronicle/vigils, recruits and simulation. Roadmap items not yet in the app: GPS route buttons, callable Contacts/native call screen, reading stock WhatUp messages/reminders (VISE 0.9.1 does not support writing them), and physical hideout/operation scenes.
 
+## Base-game safety checks (S1-S8)
+
+> These are the live guardrail tests. Save backup first. Watch `Vodka\vise.log` for `[evi] safety gate: paused (...)` and `[evi] safety gate: clear`.
+
+| # | Action | Expected |
+| --- | --- | --- |
+| S1 | Trigger an ambush (`Trigger ambush now`), call a recruit, then start a story mission | While the mission is active the log shows `safety gate: paused (mission)`; the active ambush and spawned companions are cleaned up (nemesis/companions gone, prompt removed); no new ambush spawns during the mission; mission cutscenes, objectives and prompts are unaffected; after the mission `safety gate: clear` appears and mod actions work again |
+| S2 | Play through a cutscene and a screen fade/loading transition while free-roaming | No ambush spawn, ped adoption, prompt, name card or native hint box writes from enRAGE VI during cutscene/fade; log shows `safety gate: paused (cutscene)` / `(fade)` and `clear` after |
+| S3 | Find a random event or scripted encounter (e.g. roadside/street event), observe or fight its NPCs | Scripted/random-event peds (`IS_ENTITY_A_MISSION_ENTITY`) are never adopted as nemeses, never deleted or duplicated by the mod, and no `game deed` log is written for them; the event itself still completes normally |
+| S4 | During a mission or cutscene, try F4/GRUDGE actions `Trigger ambush now`, `Call a recruit`, `Simulate assault/killing/kindness` | Actions are rejected/blocked with `Paused during mission or cutscene.` (or phone `Paused...` result), no spawns/deeds occur, `safety gate blocked action: ...` is logged; toggles/status reads still work |
+| S5 | While driving or riding a vehicle, wait for auto encounters and try `Trigger ambush now` / `Call a recruit` | Automatic ambush is deferred (`player in vehicle`/deferred log, no spawn); manual ambush and recruit call are rejected with `Get out of the vehicle...` / phone message; after getting out on foot, normal ambush/call works |
+| S6 | Hot-reload enRAGE VI script via VISE or quit/reload the save while an ambush or companion exists | Our spawned nemesis/allies/companions and prompt are removed cleanly; no orphaned mod peds or stuck interaction prompts remain; base game cinematics/controls are normal; no Luau errors in `vise.log` |
+| S7 | Save and reload mid-story (after a mission starts/completes) with mod state dirty | Story save still loads normally; mission progress intact; mod world loads from its own `enRAGE VI` blobs (`[evi] loaded world`) with no save blob errors or game-save corruption |
+| S8 | Free-roam for 10-15 minutes doing normal activities: missions, random events, wanted/police, shops, vehicles, stock phone | Random events, missions, encounters, wanted state, shops and phone still work normally; no `[evi]` errors; `safety gate` lines explain any intentional pauses; no duplicate/missing story NPCs or floating orphaned mod peds |
+
 ## Core loop tests
 
 | # | Action | Expected |
@@ -78,7 +93,7 @@ Phone app limitations in this build:
 | E6 | Let the companion take damage/die or dismiss via **Dismiss companions** | On death: toast `<Name> went down.` and companion removed; dismiss: toast `Companions dismissed.` and follower deleted; F8 `Companions: 0` |
 | E7 | Trigger another ambush and kill the nemesis | Toast/hint `You killed <Name>.`; record dead, succession runs, actor cleaned up; log `encounter resolved: killed` |
 | E8 | Trigger ambush, run/drive > 85 m away for a few seconds | Toast/hint `<Name> escaped.`; record alive, hate rises, cooldown 2 days |
-| E9 | Trigger ambush, then start a story mission | Encounter aborts (`<Name> slipped back into ...`), no new ambushes while `vise.story.is_mission_active()` is true |
+| E9 | Trigger ambush, then start a story mission | Encounter aborts (`<Name> slipped back into ...`), spawned cast/companions cleaned up, no new ambushes while `vise.story.is_mission_active()` is true; log shows `safety gate: paused (mission)` and `clear` after |
 
 ## Gang hideouts, mask, trauma/X-ray, routine, burner messages
 
