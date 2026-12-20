@@ -1,0 +1,1270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRUDGE</title>
+<style>
+  :root {
+    --bg: #0b0c11;
+    --panel: #20202c;
+    --panel-2: #171821;
+    --line: rgba(255, 255, 255, 0.13);
+    --line-strong: rgba(255, 255, 255, 0.22);
+    --text: #f9f9f9;
+    --muted: #a5a3a6;
+    --dim: #86868c;
+    --pink: #fd8ab4;
+    --pink-hot: #ff86ae;
+    --pink-soft: rgba(253, 138, 180, 0.15);
+    --danger: #ff6467;
+    --good: #38d39f;
+    --warn: #ffc857;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font: 400 14px/1.35 var(--font);
+    overflow: hidden;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #app {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(120% 70% at 100% 0%, rgba(253, 138, 180, 0.12), transparent 55%),
+      linear-gradient(180deg, #101019 0%, var(--bg) 45%);
+  }
+
+  .g-status {
+    flex: none;
+    height: 24px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: rgba(4, 5, 8, 0.72);
+  }
+  .g-status .g-brand { color: var(--text); letter-spacing: 0.02em; font-size: 12px; }
+  .g-status-right { display: flex; align-items: center; gap: 6px; }
+  .g-battery {
+    width: 17px; height: 9px; border: 1px solid var(--muted); border-radius: 2px; position: relative;
+  }
+  .g-battery::before {
+    content: ""; position: absolute; left: 1px; top: 1px; bottom: 1px; width: 11px;
+    background: var(--good); border-radius: 1px;
+  }
+  .g-battery::after {
+    content: ""; position: absolute; right: -3px; top: 2px; width: 2px; height: 3px;
+    background: var(--muted); border-radius: 1px;
+  }
+
+  .g-head {
+    flex: none;
+    padding: 8px 14px 7px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 2px solid var(--pink);
+  }
+  .g-head h1 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 1;
+    font-weight: 800;
+    letter-spacing: 0.13em;
+    color: var(--text);
+  }
+  .g-head p {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.03em;
+  }
+  .g-day {
+    flex: none;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--pink);
+    border: 1px solid rgba(253, 138, 180, 0.5);
+    background: var(--pink-soft);
+    border-radius: 999px;
+    padding: 4px 8px;
+  }
+
+  .g-tabs {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 8px 12px 8px;
+  }
+  .g-tab {
+    height: 32px;
+    padding: 0 4px;
+    border: 1px solid var(--line-strong);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.055);
+    color: var(--muted);
+    font: 700 10.5px/1 var(--font);
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    text-align: center;
+    width: 100%;
+    cursor: pointer;
+  }
+  .g-tab[aria-selected="true"] {
+    background: var(--pink-soft);
+    border-color: var(--pink);
+    color: var(--pink);
+    box-shadow: inset 0 -2px 0 var(--pink);
+  }
+
+  .g-view {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2px 12px 16px;
+    scrollbar-width: none;
+  }
+  .g-view::-webkit-scrollbar { display: none; }
+
+  .g-footer {
+    flex: none;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px;
+    font-size: 10px;
+    color: var(--dim);
+    background: rgba(4, 5, 8, 0.8);
+    border-top: 1px solid var(--line);
+  }
+  .g-footer b { color: var(--text); font-weight: 700; }
+  .g-bridge {
+    margin-left: auto;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--pink);
+  }
+  .g-bridge.offline { color: var(--danger); }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 11px 12px;
+    margin-bottom: 8px;
+  }
+  .card.hero {
+    background:
+      linear-gradient(135deg, rgba(253, 138, 180, 0.16), transparent 58%),
+      var(--panel);
+    border-color: rgba(253, 138, 180, 0.28);
+  }
+  .card.danger {
+    background: linear-gradient(135deg, rgba(255, 100, 103, 0.2), transparent 62%), var(--panel);
+    border-color: rgba(255, 100, 103, 0.48);
+  }
+  .card h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .card .lead {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .section-title {
+    margin: 12px 2px 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--pink);
+  }
+  .section-title:first-child { margin-top: 2px; }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: 8px 9px;
+  }
+  .stat b { display: block; font-size: 18px; line-height: 1.05; font-weight: 700; }
+  .stat span {
+    display: block;
+    margin-top: 3px;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  button.row, .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 11px;
+    margin-bottom: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+  }
+  button.row { cursor: pointer; }
+  button.row.static, .row.static { cursor: default; }
+  button.row:disabled { opacity: 0.45; }
+  .row-main { flex: 1; min-width: 0; }
+  .row-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-sub {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-right { flex: none; text-align: right; }
+  .row-right .big { font-size: 16px; font-weight: 700; color: var(--pink); font-variant-numeric: tabular-nums; }
+  .row-right .tiny { font-size: 9.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+  .row-icon {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    background: rgba(253, 138, 180, 0.13);
+    border: 1px solid rgba(253, 138, 180, 0.25);
+    color: var(--pink);
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(253, 138, 180, 0.4);
+    background: var(--pink-soft);
+    color: var(--pink);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    vertical-align: middle;
+  }
+  .badge.danger { border-color: rgba(255, 100, 103, 0.5); background: rgba(255, 100, 103, 0.15); color: #ff9da0; }
+  .badge.good { border-color: rgba(56, 211, 159, 0.45); background: rgba(56, 211, 159, 0.13); color: var(--good); }
+  .badge.muted { border-color: var(--line-strong); background: rgba(255, 255, 255, 0.06); color: var(--muted); }
+
+  .kv {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 0;
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+  .kv > :first-child { color: var(--muted); flex: none; }
+  .kv > :last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .kv.stack { flex-direction: column; gap: 2px; }
+  .kv.stack > :last-child { text-align: left; }
+
+  .meter {
+    height: 6px;
+    margin-top: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+  .meter > i { display: block; height: 100%; background: linear-gradient(90deg, var(--pink), var(--pink-hot)); border-radius: 999px; }
+  .meter.danger > i { background: linear-gradient(90deg, #ff6467, #ff9a6c); }
+
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+  .btn-grid.three { grid-template-columns: repeat(3, 1fr); }
+  .g-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 36px;
+    width: 100%;
+    padding: 7px 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.065);
+    color: var(--text);
+    font: 600 12px/1.2 var(--font);
+    text-align: center;
+    cursor: pointer;
+  }
+  .g-btn.primary { background: var(--pink); border-color: var(--pink); color: #1c0c13; font-weight: 700; }
+  .g-btn.danger { background: rgba(255, 100, 103, 0.14); border-color: rgba(255, 100, 103, 0.55); color: #ff9da0; }
+  .g-btn.good { background: rgba(56, 211, 159, 0.13); border-color: rgba(56, 211, 159, 0.45); color: var(--good); }
+  .g-btn.ghost { background: transparent; }
+  .g-btn.small { min-height: 30px; padding: 5px 7px; font-size: 11px; }
+  .g-btn.block { width: 100%; }
+  .g-btn:disabled { opacity: 0.42; cursor: default; }
+
+  .g-inline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .g-inline .g-inline-label {
+    flex: 1;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .g-inline .g-btn { width: auto; min-width: 34px; flex: none; }
+
+  .g-note {
+    margin: 4px 0 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .g-empty {
+    padding: 18px 12px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12.5px;
+    border: 1px dashed var(--line-strong);
+    border-radius: 12px;
+    margin-bottom: 8px;
+  }
+  .g-loading { padding: 24px 10px; text-align: center; color: var(--muted); font-size: 12.5px; }
+
+  .g-toasts {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 32px;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .g-toast {
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line-strong);
+    border-left: 4px solid var(--pink);
+    background: #262330;
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.35;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+  .g-toast.danger { border-left-color: var(--danger); }
+  .g-toast.warn { border-left-color: var(--warn); }
+  .g-toast.good { border-left-color: var(--good); }
+
+  dialog.g-dialog {
+    width: calc(100% - 28px);
+    max-width: 310px;
+    padding: 15px;
+    border-radius: 16px;
+    border: 1px solid var(--line-strong);
+    background: var(--panel);
+    color: var(--text);
+  }
+  dialog.g-dialog::backdrop { background: rgba(0, 0, 0, 0.62); }
+  dialog.g-dialog h2 { margin: 0 0 6px; font-size: 17px; }
+  dialog.g-dialog p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+  .g-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+  .pk-focus { outline: 2px solid #ffffff; outline-offset: 2px; }
+  .g-tab.pk-focus { outline-color: #ffffff; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="g-status">
+    <span class="g-brand">iFruit</span>
+    <span class="g-status-right">
+      <span id="clock">--:--</span>
+      <span>5G</span>
+      <span class="g-battery" aria-hidden="true"></span>
+    </span>
+  </header>
+
+  <div class="g-head">
+    <div>
+      <h1>GRUDGE</h1>
+      <p id="subtitle">Street memory &amp; crew intel</p>
+    </div>
+    <span class="g-day" id="daybadge">DAY 1</span>
+  </div>
+
+  <nav class="g-tabs" id="tabs" aria-label="GRUDGE sections">
+    <button type="button" class="g-tab" data-tab="pulse" aria-selected="true">Pulse</button>
+    <button type="button" class="g-tab" data-tab="targets" aria-selected="false">Targets</button>
+    <button type="button" class="g-tab" data-tab="crews" aria-selected="false">Crews</button>
+    <button type="button" class="g-tab" data-tab="wire" aria-selected="false">Wire</button>
+    <button type="button" class="g-tab" data-tab="allies" aria-selected="false">Allies</button>
+    <button type="button" class="g-tab" data-tab="lab" aria-selected="false">Lab</button>
+  </nav>
+
+  <main class="g-view" id="view">
+    <div class="g-loading">Connecting to the streets...</div>
+  </main>
+
+  <div class="g-toasts" id="toasts" aria-live="polite"></div>
+
+  <footer class="g-footer">
+    <span><b>A</b> Select</span>
+    <span><b>B</b> Back / Close</span>
+    <span class="g-bridge offline" id="bridge">Waiting</span>
+  </footer>
+</div>
+
+<dialog class="g-dialog" id="confirm">
+  <h2 id="confirm-title">Confirm</h2>
+  <p id="confirm-body"></p>
+  <div class="g-dialog-actions">
+    <button type="button" class="g-btn ghost" id="confirm-no" autofocus>Cancel</button>
+    <button type="button" class="g-btn danger" id="confirm-yes">Confirm</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const view = $("view");
+  const tabs = $("tabs");
+  const clockEl = $("clock");
+  const dayEl = $("daybadge");
+  const subtitleEl = $("subtitle");
+  const bridgeEl = $("bridge");
+  const toastsEl = $("toasts");
+  const confirmDlg = $("confirm");
+  const confirmTitle = $("confirm-title");
+  const confirmBody = $("confirm-body");
+  const confirmYes = $("confirm-yes");
+  const confirmNo = $("confirm-no");
+
+  const TAB_SUBTITLES = {
+    pulse: "Street pulse",
+    targets: "People who remember you",
+    crews: "Crews, turf & hideouts",
+    wire: "News, chronicle & vigils",
+    allies: "Recruits & companions",
+    lab: "Switches & simulation",
+  };
+
+  const state = {
+    tab: "pulse",
+    detailId: null,
+    wireMode: "local",
+    wireDistrict: null,
+    pulse: null,
+    targets: null,
+    target: null,
+    crews: null,
+    wire: null,
+    allies: null,
+    settings: null,
+    busy: false,
+    lastRender: "",
+    connected: false,
+    clock: null,
+  };
+
+  let toastSeq = 0;
+  let confirmAction = null;
+  let refreshTimer = null;
+
+  function arr(v) {
+    if (Array.isArray(v)) return v;
+    if (v && typeof v === "object") return Object.values(v);
+    return [];
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function clamp(n, lo, hi) {
+    n = Number(n);
+    if (!Number.isFinite(n)) return lo;
+    return Math.max(lo, Math.min(hi, n));
+  }
+
+  function fmtNum(n) {
+    n = Number(n) || 0;
+    return n.toLocaleString("en-US");
+  }
+
+  function clockText(c) {
+    if (!c || typeof c.hour !== "number") return "--:--";
+    const h = ((Math.floor(c.hour) % 24) + 24) % 24;
+    const m = ((Math.floor(c.minute || 0) % 60) + 60) % 60;
+    return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+  }
+
+  function setBridge(online) {
+    state.connected = !!online;
+    bridgeEl.textContent = online ? "Live" : "Waiting";
+    bridgeEl.classList.toggle("offline", !online);
+  }
+
+  function toast(text, kind) {
+    if (!text) return;
+    const el = document.createElement("div");
+    el.className = "g-toast " + (kind || "info");
+    el.textContent = String(text);
+    el.dataset.seq = String(++toastSeq);
+    toastsEl.appendChild(el);
+    while (toastsEl.children.length > 3) {
+      toastsEl.removeChild(toastsEl.firstElementChild);
+    }
+    setTimeout(() => {
+      if (el.parentNode === toastsEl) toastsEl.removeChild(el);
+    }, 4200);
+  }
+
+  async function gameCall(fn, ...args) {
+    if (!window.phone || typeof window.phone.call !== "function") {
+      throw new Error("Phone bridge unavailable");
+    }
+    return window.phone.call(fn, ...args);
+  }
+
+  function setSubtitle(text) {
+    subtitleEl.textContent = text;
+  }
+
+  function updateChrome(pulse) {
+    if (!pulse) return;
+    state.pulse = pulse;
+    state.settings = pulse.settings || state.settings;
+    dayEl.textContent = "DAY " + (pulse.day == null ? "?" : pulse.day);
+    if (pulse.district) {
+      document.title = "GRUDGE · " + pulse.district;
+    }
+  }
+
+  function targetRow(t, opts) {
+    const o = opts || {};
+    const tierClass = t.tier === "Murderous" ? "danger" : (t.tier === "Vengeful" ? "" : "muted");
+    const labels = t.active ? '<span class="badge danger">Hunted</span> ' : "";
+    return `
+      <button type="button" class="row" data-act="open_target" data-id="${esc(t.id)}"${o.autofocus ? " autofocus" : ""}>
+        <span class="row-icon">${esc((t.name || "?").slice(0, 1).toUpperCase())}</span>
+        <span class="row-main">
+          <span class="row-title">${esc(t.name)} ${labels}</span>
+          <span class="row-sub">${esc(t.temper)} ${esc(t.rank_name)} · ${esc(t.crew_name)} · ${esc(t.district)}</span>
+          <span class="row-sub">Needs ${esc(t.need)} · Stress ${esc(t.stress)}</span>
+        </span>
+        <span class="row-right">
+          <span class="big">${esc(t.hate)}</span>
+          <span class="tiny">${esc(t.tier)}</span>
+        </span>
+      </button>`;
+  }
+
+  function renderPulse(p) {
+    const s = p.settings || {};
+    const stats = p.stats || {};
+    const top = arr(p.top);
+    const latest = arr(p.latest);
+    const active = p.active_encounter;
+
+    let html = "";
+    if (active) {
+      const recId = active.record_id ? ` data-act="open_target" data-id="${esc(active.record_id)}"` : "";
+      const tag = active.record_id ? "button" : "div";
+      html += `
+        <${tag} type="button" class="card danger"${recId} style="display:block;width:100%;text-align:left;color:inherit;font:inherit;${active.record_id ? "cursor:pointer;" : ""}">
+          <span class="badge danger">Hunted</span>
+          <h2 style="margin-top:6px">${esc(active.record_name || "A nemesis")} is coming for you</h2>
+          <p class="lead">${esc(active.tier || "")} · Squad ${esc(active.squad || 1)} · ${esc(active.state || "approaching")}</p>
+        </${tag}>`;
+    } else {
+      html += `
+        <div class="card hero">
+          <span class="badge ${p.mission_active ? "muted" : "good"}">${p.mission_active ? "Mission active" : "Streets quiet"}</span>
+          <h2 style="margin-top:6px">${esc(p.district || "Leonida")}</h2>
+          <p class="lead">${p.mission_active ? "Ambushes are paused while a story mission is running." : "No active encounter. The city keeps its own books."}</p>
+        </div>`;
+    }
+
+    html += `
+      <div class="stat-grid">
+        <div class="stat"><b>${esc(stats.alive == null ? "–" : stats.alive)}</b><span>Alive</span></div>
+        <div class="stat"><b>${esc(stats.nemeses == null ? "–" : stats.nemeses)}</b><span>Nemeses</span></div>
+        <div class="stat"><b>${esc(stats.hideouts_found == null ? "–" : stats.hideouts_found)}/${esc(stats.hideouts_total == null ? "–" : stats.hideouts_total)}</b><span>Hideouts</span></div>
+        <div class="stat"><b>${esc(stats.recruits == null ? "0" : stats.recruits)}</b><span>Recruits</span></div>
+        <div class="stat"><b>${esc(stats.companions == null ? "0" : stats.companions)}</b><span>With you</span></div>
+        <div class="stat"><b>${esc(stats.encounters_started == null ? "0" : stats.encounters_started)}</b><span>Ambushes</span></div>
+      </div>`;
+
+    html += `<div class="section-title">Switches</div>
+      <div class="btn-grid three">
+        <button type="button" class="g-btn small ${s.masked ? "primary" : ""}" data-act="toggle_mask">Mask ${s.masked ? "ON" : "OFF"}</button>
+        <button type="button" class="g-btn small ${s.speech_enabled ? "primary" : ""}" data-act="toggle_speech">Voice ${s.speech_enabled ? "ON" : "OFF"}</button>
+        <button type="button" class="g-btn small ${s.name_tags_enabled ? "primary" : ""}" data-act="toggle_name_tags">Tags ${s.name_tags_enabled ? "ON" : "OFF"}</button>
+      </div>`;
+
+    html += `<div class="section-title">Top nemeses</div>`;
+    if (!top.length) {
+      html += `<div class="g-empty">Nobody hates you yet. Give it time.</div>`;
+    } else {
+      html += top.map((t, i) => targetRow(t, { autofocus: i === 0 && state.lastRender === "" })).join("");
+    }
+
+    html += `<div class="section-title">Latest on the street</div>`;
+    if (!latest.length) {
+      html += `<div class="g-empty">No chronicle entries yet.</div>`;
+    } else {
+      html += latest.map((e) => `
+        <div class="row static">
+          <span class="row-main">
+            <span class="row-sub" style="color:var(--pink);font-weight:700">DAY ${esc(e.day)} · ${esc(String(e.kind || "event").toUpperCase())}</span>
+            <span class="row-title" style="white-space:normal">${esc(e.text)}</span>
+          </span>
+        </div>`).join("");
+    }
+    return html;
+  }
+
+  function renderTargets(data) {
+    const list = arr(data.targets);
+    let html = `<div class="section-title">Living records · ${esc(list.length)}</div>`;
+    if (!list.length) {
+      html += `<div class="g-empty">No living records in the city.</div>`;
+    } else {
+      html += list.map((t, i) => targetRow(t, { autofocus: i === 0 })).join("");
+    }
+    return html;
+  }
+
+  function renderTarget(t) {
+    if (!t) return `<div class="g-empty">Target not found.</div>`;
+    const health = clamp(t.stress || 0, 0, 100);
+    const traits = arr(t.traits).filter(Boolean);
+    const scars = arr(t.scars);
+    const wounds = arr(t.wounds);
+    const deeds = arr(t.deeds);
+    const relations = arr(t.relations);
+    const questions = arr(t.questions);
+    const now = t.routine_now || {};
+    const routines = t.routines || {};
+    const alive = t.status === "alive";
+    const badgeClass = t.tier === "Murderous" ? "danger" : (t.tier === "Vengeful" ? "" : "muted");
+    const statusBadge = alive ? "" : `<span class="badge muted">${esc(t.status)}</span> `;
+
+    let html = `
+      <button type="button" class="g-btn ghost small block" data-act="back" autofocus style="margin-bottom:6px">‹ Back to targets</button>
+      <div class="card hero">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+          <div style="min-width:0">
+            <h2>${esc(t.name)}</h2>
+            <p class="lead">${esc(t.temper)} ${esc(t.rank_name)} · ${esc(t.crew_name)}</p>
+          </div>
+          <span class="badge ${badgeClass}">${esc(t.tier)}</span>
+        </div>
+        <div style="margin-top:8px">
+          <div class="kv"><span>Hate</span><span>${esc(t.hate)} / 100</span></div>
+          <div class="meter ${t.hate >= 75 ? "danger" : ""}"><i style="width:${clamp(t.hate || 0, 0, 100)}%"></i></div>
+          <div class="kv" style="margin-top:6px"><span>Stress</span><span>${esc(t.stress || 0)} / 100</span></div>
+          <div class="meter"><i style="width:${health}%"></i></div>
+        </div>
+        <div style="margin-top:8px">
+          ${statusBadge}${t.active ? '<span class="badge danger">Active encounter</span> ' : ""}${t.tracked ? '<span class="badge">Tracked</span> ' : ""}${t.paid_off ? '<span class="badge good">Paid off</span> ' : ""}${(t.truce_until_day || 0) > 0 ? '<span class="badge muted">Truce through day ' + esc(t.truce_until_day) + '</span>' : ""}
+        </div>
+      </div>
+
+      <div class="section-title">Dossier</div>
+      <div class="card">
+        <div class="kv"><span>District</span><span>${esc(t.district)}</span></div>
+        <div class="kv"><span>Trade</span><span>${esc(t.trade || "—")}</span></div>
+        <div class="kv"><span>Faith</span><span>${esc(t.faith || "—")}</span></div>
+        <div class="kv"><span>Family</span><span>${esc(t.family || "—")}</span></div>
+        <div class="kv"><span>Traits</span><span>${esc(traits.join(" · ") || "—")}</span></div>
+        <div class="kv"><span>Quirk</span><span>${esc(t.quirk || "—")}</span></div>
+        <div class="kv stack" style="margin-top:5px"><span>Backstory</span><span>${arr(t.backstory).filter(Boolean).map(esc).join(" ")}</span></div>
+      </div>
+
+      <div class="section-title">Minds</div>
+      <div class="card">
+        <div class="kv"><span>Needs</span><span>${esc(t.need)}</span></div>
+        <div class="kv"><span>Goal</span><span>${esc(t.goal)}</span></div>
+        <div class="kv"><span>First seen</span><span>Day ${esc(t.first_day)}</span></div>
+        <div class="kv"><span>Last deed</span><span>Day ${esc(t.last_day)}</span></div>
+      </div>`;
+
+    if (scars.length || wounds.length) {
+      html += `<div class="section-title">Scars &amp; trauma</div><div class="card">`;
+      if (scars.length) {
+        html += `<div class="kv stack"><span>Scars</span><span>${scars.map(esc).join(", ")}</span></div>`;
+      }
+      for (const w of wounds) {
+        html += `<div class="kv"><span>${esc(w.part || "wound")}</span><span>${esc(w.severity || "")} · ${esc(w.kind || "")} · day ${esc(w.day || 0)}</span></div>`;
+      }
+      html += `</div>`;
+    }
+
+    if (relations.length) {
+      html += `<div class="section-title">Relations</div><div class="card">`;
+      html += relations.map((r) => `<div class="kv"><span>${esc(r.kind)}</span><span>${esc(r.name)}</span></div>`).join("");
+      html += `</div>`;
+    }
+
+    if (deeds.length) {
+      html += `<div class="section-title">Grudge ledger</div><div class="card">`;
+      html += deeds.map((d) => {
+        const sign = (d.delta || 0) >= 0 ? "+" : "";
+        return `<div class="kv"><span>Day ${esc(d.day)} · ${esc(d.label)}</span><span>${sign}${esc(d.delta)}</span></div>`;
+      }).join("");
+      html += `</div>`;
+    }
+
+    html += `<div class="section-title">Routine</div>
+      <div class="card">
+        <div class="kv stack"><span>Now · ${esc(now.period || "—")}</span><span>${esc(now.text || "—")}</span></div>
+        <div class="kv stack" style="margin-top:5px"><span>Morning</span><span>${esc((routines.morning || {}).text || "—")}</span></div>
+        <div class="kv stack" style="margin-top:5px"><span>Afternoon</span><span>${esc((routines.afternoon || {}).text || "—")}</span></div>
+        <div class="kv stack" style="margin-top:5px"><span>Night</span><span>${esc((routines.night || {}).text || "—")}</span></div>
+      </div>`;
+
+    if (alive) {
+      html += `
+        <div class="section-title">Burner messages</div>
+        <div class="btn-grid three">
+          <button type="button" class="g-btn small" data-act="message" data-id="${esc(t.id)}" data-kind="peace">Peace</button>
+          <button type="button" class="g-btn small" data-act="message" data-id="${esc(t.id)}" data-kind="threaten">Threaten</button>
+          <button type="button" class="g-btn small" data-act="message" data-id="${esc(t.id)}" data-kind="payoff">Pay off</button>
+        </div>
+        <div class="g-note">Peace offers a truce. Threats raise hate. Pay-off buys three quiet days.</div>`;
+
+      html += `<div class="section-title">Interrogate</div><div class="btn-grid">`;
+      for (const q of questions) {
+        html += `<button type="button" class="g-btn small" data-act="interrogate" data-id="${esc(t.id)}" data-q="${esc(q.id)}">${esc(q.text)}</button>`;
+      }
+      html += `</div>`;
+
+      html += `<div class="section-title">Crew</div>
+        <button type="button" class="g-btn good block" data-act="recruit" data-id="${esc(t.id)}">Recruit ${esc(t.name)}</button>
+        <div class="g-note">Recruiting removes them from their crew and lets you call them as a companion.</div>`;
+    } else {
+      html += `<div class="g-note">No actions available: status is ${esc(t.status)}.</div>`;
+    }
+
+    return html;
+  }
+
+  function renderCrews(data) {
+    const hideouts = arr(data.hideouts);
+    const crews = arr(data.crews);
+    const local = hideouts.find((h) => h.id === data.local_hideout_id) || hideouts.find((h) => h.is_local);
+    let html = "";
+
+    html += `<div class="section-title">Local hideout · ${esc(data.district || "")}</div>`;
+    if (!local) {
+      html += `<div class="g-empty">No crew hideout in this district.</div>`;
+    } else {
+      html += `
+        <div class="card hero">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+            <div style="min-width:0">
+              <h2>${esc(local.name)}</h2>
+              <p class="lead">${esc(local.owner)} · ${esc(local.district)}</p>
+            </div>
+            <span class="badge ${local.hit_today ? "muted" : "danger"}">${local.hit_today ? "Hit today" : "Open"}</span>
+          </div>
+          <div class="stat-grid" style="margin-top:8px;margin-bottom:8px">
+            <div class="stat"><b>${esc(local.product)}</b><span>Product</span></div>
+            <div class="stat"><b>$${fmtNum(local.cash)}</b><span>Cash</span></div>
+            <div class="stat"><b>${esc(local.guards)}</b><span>Guards</span></div>
+          </div>
+          <button type="button" class="g-btn ${local.can_hit ? "primary" : "ghost"} block" data-act="hit_operation" data-id="${esc(local.id)}" ${local.can_hit ? "" : "disabled"}>${local.hit_today ? "Already hit today" : "Hit hideout"}</button>
+          <div class="g-note">One hit per day. Takes product and cash; the crew leader remembers.</div>
+        </div>`;
+    }
+
+    html += `<div class="section-title">Hideout intel</div>`;
+    for (const h of hideouts) {
+      if (local && h.id === local.id) continue;
+      html += `
+        <div class="row static">
+          <span class="row-main">
+            <span class="row-title">${esc(h.name)}</span>
+            <span class="row-sub">${esc(h.owner)} · ${esc(h.district)} · ${esc(h.discovered ? "Found" : "Unconfirmed")}</span>
+          </span>
+          <span class="row-right"><span class="big" style="font-size:13px">${esc(h.product)} / $${fmtNum(h.cash)}</span><span class="tiny">${esc(h.guards)} guards</span></span>
+        </div>`;
+    }
+
+    html += `<div class="section-title">Crews · ${esc(crews.length)}</div>`;
+    let firstMember = true;
+    for (const c of crews) {
+      const wars = arr(c.wars);
+      html += `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+            <div style="min-width:0">
+              <h2>${esc(c.name)}</h2>
+              <p class="lead">${esc(c.leader ? "Leader: " + c.leader : "No leader")} · ${esc(c.home_name)}</p>
+            </div>
+            <span class="badge">${esc(c.agenda)}</span>
+          </div>
+          <div class="kv" style="margin-top:6px"><span>Turf</span><span>${esc(c.turf)} / ${esc(c.turf_total)} hideouts</span></div>
+          <div class="kv"><span>Product / cash</span><span>${esc(c.product)} / $${fmtNum(c.cash)}</span></div>
+          ${wars.length ? `<div class="kv"><span>At war with</span><span>${esc(wars.join(", "))}</span></div>` : ""}
+        </div>`;
+      for (const rank of arr(c.roster)) {
+        for (const m of arr(rank.members)) {
+          const tierClass = m.tier === "Murderous" ? "danger" : "muted";
+          html += `
+            <button type="button" class="row" data-act="open_target" data-id="${esc(m.id)}"${firstMember ? " autofocus" : ""}>
+              <span class="row-main">
+                <span class="row-title">${esc(m.name)}</span>
+                <span class="row-sub">${esc(rank.rank_name)} · ${esc(m.temper)}</span>
+              </span>
+              <span class="row-right"><span class="big" style="font-size:14px">${esc(m.hate)}</span><span class="tiny">${esc(m.tier)}</span></span>
+            </button>`;
+          firstMember = false;
+        }
+      }
+    }
+    return html;
+  }
+
+  function renderWire(data) {
+    const mode = state.wireMode || "local";
+    const districts = arr(data.districts);
+    const currentId = data.district_id;
+    const idx = Math.max(0, districts.findIndex((d) => d.id === currentId));
+    const modeBtn = (id, label) => `<button type="button" class="g-btn small ${mode === id ? "primary" : ""}" data-act="wire_mode" data-mode="${id}"${mode === id ? " autofocus" : ""}>${label}</button>`;
+    let html = `
+      <div class="btn-grid three" style="margin-bottom:8px">
+        ${modeBtn("local", "Local")}
+        ${modeBtn("chronicle", "Chronicle")}
+        ${modeBtn("memorials", "Vigils")}
+      </div>`;
+
+    if (mode === "local") {
+      html += `
+        <div class="g-inline">
+          <button type="button" class="g-btn small" data-act="wire_district" data-dir="-1" aria-label="Previous district">‹</button>
+          <span class="g-inline-label">${esc(data.district || "")}</span>
+          <button type="button" class="g-btn small" data-act="wire_district" data-dir="1" aria-label="Next district">›</button>
+        </div>
+        <div class="card hero">
+          <h2>THE ${esc(String(data.paper_name || "LOCAL PAPER").toUpperCase())}</h2>
+          <p class="lead">Day ${esc(data.paper_day)} · ${esc(idx + 1)} of ${esc(districts.length || 1)}</p>
+        </div>`;
+      const articles = arr(data.articles);
+      if (!articles.length) {
+        html += `<div class="g-empty">No stories in today's edition.</div>`;
+      } else {
+        for (const a of articles) {
+          html += `
+            <div class="card">
+              <h2 style="font-size:14px">${esc(a.headline)}</h2>
+              <p class="lead" style="color:var(--text);margin-top:5px">${esc(a.text)}</p>
+              ${a.day ? `<p class="lead" style="margin-top:5px">Day ${esc(a.day)}</p>` : ""}
+            </div>`;
+        }
+      }
+    } else if (mode === "chronicle") {
+      const list = arr(data.chronicle);
+      html += `<div class="section-title">Chronicle · latest first</div>`;
+      if (!list.length) {
+        html += `<div class="g-empty">The chronicle is empty.</div>`;
+      } else {
+        html += list.map((e) => `
+          <div class="row static">
+            <span class="row-main">
+              <span class="row-sub" style="color:var(--pink);font-weight:700">DAY ${esc(e.day)} · ${esc(String(e.kind || "event").toUpperCase())}</span>
+              <span class="row-title" style="white-space:normal">${esc(e.text)}</span>
+            </span>
+          </div>`).join("");
+      }
+    } else {
+      const list = arr(data.memorials);
+      html += `<div class="section-title">Street memorials · today is day ${esc(data.day)}</div>`;
+      if (!list.length) {
+        html += `<div class="g-empty">No vigils scheduled. Nobody has died yet.</div>`;
+      } else {
+        html += list.map((m) => `
+          <div class="row static">
+            <span class="row-main">
+              <span class="row-title">${esc(m.record_name)}</span>
+              <span class="row-sub">${esc(m.district)} · day ${esc(m.day)}</span>
+            </span>
+            <span class="row-right"><span class="badge ${m.done ? "muted" : "good"}">${m.done ? "Held" : "Upcoming"}</span></span>
+          </div>`).join("");
+      }
+    }
+    return html;
+  }
+
+  function renderAllies(data) {
+    const list = arr(data.recruits);
+    let html = `
+      <div class="card hero">
+        <h2>Allies in your corner</h2>
+        <p class="lead">${esc(data.companions || 0)} rolling with you · ${esc(list.length)} recruited</p>
+        <div style="margin-top:8px">
+          <button type="button" class="g-btn ghost block" data-act="dismiss_companions" ${(data.companions || 0) > 0 ? "" : "disabled"}>Dismiss companions</button>
+        </div>
+      </div>
+      <div class="section-title">Recruits</div>`;
+    if (!list.length) {
+      html += `<div class="g-empty">No recruits yet. Spare a weakened nemesis in an ambush to turn them.</div>`;
+    } else {
+      for (const r of list) {
+        html += `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+              <div style="min-width:0">
+                <h2>${esc(r.name)}</h2>
+                <p class="lead">${esc(r.temper)} · formerly ${esc(r.rank_name)} of ${esc(r.crew_name)}</p>
+              </div>
+              <span class="badge ${r.called ? "good" : "muted"}">${r.called ? "With you" : "Waiting"}</span>
+            </div>
+            <div class="btn-grid" style="margin-top:8px;margin-bottom:0">
+              <button type="button" class="g-btn ${r.called ? "ghost" : "primary"} small" data-act="call_recruit" data-id="${esc(r.id)}" ${r.called ? "disabled" : ""}>${r.called ? "Already called" : "Call / roll with me"}</button>
+              <button type="button" class="g-btn ghost small" data-act="open_target" data-id="${esc(r.id)}">Open dossier</button>
+            </div>
+          </div>`;
+      }
+    }
+    return html;
+  }
+
+  function renderLab(s) {
+    return `
+      <div class="section-title">Toggles</div>
+      <div class="btn-grid">
+        <button type="button" class="g-btn ${s.masked ? "primary" : ""}" data-act="toggle_mask">Mask ${s.masked ? "ON" : "OFF"}</button>
+        <button type="button" class="g-btn ${s.speech_enabled ? "primary" : ""}" data-act="toggle_speech">Voice reuse ${s.speech_enabled ? "ON" : "OFF"}</button>
+        <button type="button" class="g-btn ${s.name_tags_enabled ? "primary" : ""}" data-act="toggle_name_tags">Name tags ${s.name_tags_enabled ? "ON" : "OFF"}</button>
+        <button type="button" class="g-btn ${s.debug_overlay ? "primary" : ""}" data-act="toggle_debug">F8 debug ${s.debug_overlay ? "ON" : "OFF"}</button>
+      </div>
+
+      <div class="section-title">Simulation · debug</div>
+      <div class="btn-grid">
+        <button type="button" class="g-btn small" data-act="simulate_assault">Simulate assault</button>
+        <button type="button" class="g-btn small" data-act="simulate_kill">Simulate killing</button>
+        <button type="button" class="g-btn small" data-act="simulate_kindness">Show kindness</button>
+        <button type="button" class="g-btn small danger" data-act="trigger_ambush">Trigger ambush now</button>
+        <button type="button" class="g-btn small" data-act="advance_day">Advance world day</button>
+        <button type="button" class="g-btn small danger" data-act="reset_confirm">Reset world</button>
+      </div>
+      <div class="g-note">Simulation actions mirror the F4 VISE menu for testing. Real encounters still happen in the world.</div>
+
+      <div class="section-title">About</div>
+      <div class="card">
+        <div class="kv"><span>App</span><span>GRUDGE · enRAGE VI</span></div>
+        <div class="kv"><span>Version</span><span>${esc(s.version || "—")}</span></div>
+        <div class="kv"><span>Phone bridge</span><span>${s.phone_enabled ? "Connected" : "Waiting"}</span></div>
+        <div class="kv"><span>District</span><span>${esc(s.district || "—")}</span></div>
+      </div>`;
+  }
+
+  function setView(html, key) {
+    state.lastRender = key || "";
+    view.innerHTML = html;
+    view.scrollTop = 0;
+  }
+
+  function needObj(v, what) {
+    if (!v || typeof v !== "object") throw new Error("GRUDGE bridge returned no " + what);
+    return v;
+  }
+
+  async function loadTab(force) {
+    if (state.busy) return;
+    try {
+      let html = "";
+      let key = "";
+      if (state.detailId) {
+        const t = needObj(await gameCall("grudge.target", state.detailId), "dossier");
+        state.target = t;
+        key = "detail:" + state.detailId + ":" + JSON.stringify(t);
+        if (!force && key === state.lastRender) return;
+        setChromeFromTarget(t);
+        html = renderTarget(t);
+      } else if (state.tab === "pulse") {
+        const p = needObj(await gameCall("grudge.pulse"), "pulse");
+        updateChrome(p);
+        key = "pulse:" + JSON.stringify(p);
+        if (!force && key === state.lastRender) return;
+        html = renderPulse(p);
+      } else if (state.tab === "targets") {
+        const d = needObj(await gameCall("grudge.targets"), "targets");
+        state.targets = d;
+        key = "targets:" + JSON.stringify(d);
+        if (!force && key === state.lastRender) return;
+        html = renderTargets(d);
+      } else if (state.tab === "crews") {
+        const d = needObj(await gameCall("grudge.crews"), "crews");
+        state.crews = d;
+        key = "crews:" + JSON.stringify(d);
+        if (!force && key === state.lastRender) return;
+        html = renderCrews(d);
+      } else if (state.tab === "wire") {
+        const d = needObj(await gameCall("grudge.wire", state.wireDistrict || ""), "wire");
+        state.wire = d;
+        if (!state.wireDistrict && d.district_id) state.wireDistrict = d.district_id;
+        key = "wire:" + state.wireMode + ":" + JSON.stringify(d);
+        if (!force && key === state.lastRender) return;
+        html = renderWire(d);
+      } else if (state.tab === "allies") {
+        const d = needObj(await gameCall("grudge.allies"), "allies");
+        state.allies = d;
+        key = "allies:" + JSON.stringify(d);
+        if (!force && key === state.lastRender) return;
+        html = renderAllies(d);
+      } else if (state.tab === "lab") {
+        const s = needObj(await gameCall("grudge.settings"), "settings");
+        state.settings = s;
+        key = "lab:" + JSON.stringify(s);
+        if (!force && key === state.lastRender) return;
+        html = renderLab(s);
+      }
+      setBridge(true);
+      setSubtitle(state.detailId ? "Dossier" : (TAB_SUBTITLES[state.tab] || "Street memory"));
+      setView(html, key);
+    } catch (e) {
+      if (force || !state.connected) {
+        setBridge(false);
+        if (force) {
+          toast(String(e && e.message ? e.message : e), "warn");
+        }
+        setSubtitle("Waiting for the game bridge");
+        setView(`<div class="g-loading">Waiting for the game bridge...<br><span style="color:var(--dim)">Open GTA VI and the GRUDGE tile from the iFruit home screen.</span></div>`, "offline");
+      }
+    }
+  }
+
+  function setChromeFromTarget(t) {
+    if (t && t.district) setSubtitle("Dossier · " + t.district);
+  }
+
+  const ACTION_WAIT = {
+    trigger_ambush: 350,
+    reset_world: 350,
+    advance_day: 100,
+    call_recruit: 400,
+    dismiss_companions: 150,
+  };
+
+  async function doAction(act, data) {
+    if (state.busy) return;
+    state.busy = true;
+    try {
+      const payload = { action: act };
+      if (data.id) payload.record_id = data.id;
+      if (data.kind) payload.kind = data.kind;
+      if (data.q) payload.question_id = data.q;
+      if (act === "hit_operation" && data.id) payload.hideout_id = data.id;
+      const res = await gameCall("grudge.action", payload);
+      setBridge(true);
+      if (res && res.message) {
+        toast(res.message, res.kind || (res.ok ? "info" : "warn"));
+      }
+      const wait = ACTION_WAIT[act] || (res && res.ok ? 120 : 0);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      await loadTab(true);
+      // Keep the top bar/day fresh, and refresh pulse after world-changing actions.
+      try {
+        const p = await gameCall("grudge.pulse");
+        updateChrome(p);
+        if (!state.detailId && state.tab === "pulse") {
+          const key = "pulse:" + JSON.stringify(p);
+          if (key !== state.lastRender) setView(renderPulse(p), key);
+        }
+      } catch (_) { /* Chrome refresh is non-critical. */ }
+    } catch (e) {
+      setBridge(false);
+      toast(String(e && e.message ? e.message : e), "warn");
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  async function handleAct(act, data) {
+    if (act === "open_target") {
+      state.detailId = data.id;
+      state.lastRender = "";
+      setSubtitle("Dossier");
+      await loadTab(true);
+      return;
+    }
+    if (act === "back") {
+      state.detailId = null;
+      state.target = null;
+      state.lastRender = "";
+      await loadTab(true);
+      return;
+    }
+    if (act === "wire_mode") {
+      state.wireMode = data.mode || "local";
+      state.lastRender = "";
+      setView(renderWire(state.wire || {}), "");
+      setSubtitle(TAB_SUBTITLES.wire);
+      // Restore the active mode button focus through the SDK's autofocus fallback.
+      const activeMode = view.querySelector('[data-act="wire_mode"].primary');
+      if (activeMode) activeMode.setAttribute("autofocus", "");
+      return;
+    }
+    if (act === "wire_district") {
+      const districts = arr((state.wire || {}).districts);
+      if (!districts.length) return;
+      const cur = (state.wire || {}).district_id || state.wireDistrict || districts[0].id;
+      let idx = districts.findIndex((d) => d.id === cur);
+      if (idx < 0) idx = 0;
+      idx = (idx + Number(data.dir || 0) + districts.length) % districts.length;
+      state.wireDistrict = districts[idx].id;
+      state.lastRender = "";
+      await loadTab(true);
+      return;
+    }
+    if (act === "reset_confirm") {
+      confirmTitle.textContent = "Reset world?";
+      confirmBody.textContent = "This starts a fresh enRAGE VI world: records, grudges, hideouts, recruits and companions all reset. Your save is only changed if the game saves afterwards.";
+      confirmYes.textContent = "Reset world";
+      confirmAction = "reset_world";
+      confirmDlg.showModal();
+      return;
+    }
+    await doAction(act, data);
+  }
+
+  confirmNo.addEventListener("click", () => {
+    confirmAction = null;
+    confirmDlg.close();
+  });
+  confirmYes.addEventListener("click", async () => {
+    const act = confirmAction;
+    confirmAction = null;
+    confirmDlg.close();
+    if (act) await doAction(act, {});
+  });
+  confirmDlg.addEventListener("close", () => { confirmAction = null; });
+
+  tabs.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-tab]");
+    if (!btn) return;
+    const tab = btn.dataset.tab;
+    if (!tab) return;
+    if (tab === state.tab && !state.detailId) return;
+    state.tab = tab;
+    state.detailId = null;
+    state.target = null;
+    state.lastRender = "";
+    for (const b of tabs.querySelectorAll("[data-tab]")) {
+      b.setAttribute("aria-selected", b === btn ? "true" : "false");
+    }
+    setSubtitle(TAB_SUBTITLES[tab] || "Street memory");
+    await loadTab(true);
+  });
+
+  view.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-act]");
+    if (!btn || btn.disabled) return;
+    await handleAct(btn.dataset.act, btn.dataset);
+  });
+
+  window.addEventListener("phone-back", (e) => {
+    if (confirmDlg.open) return;
+    if (state.detailId) {
+      e.preventDefault();
+      state.detailId = null;
+      state.target = null;
+      state.lastRender = "";
+      loadTab(true);
+    }
+  });
+
+  async function tickClock() {
+    try {
+      const c = await gameCall("clock");
+      state.clock = c;
+      clockEl.textContent = clockText(c);
+    } catch (_) {
+      if (!state.connected) clockEl.textContent = "--:--";
+    }
+  }
+
+  async function boot() {
+    await tickClock();
+    await loadTab(true);
+    if (state.connected) {
+      const p = await gameCall("grudge.pulse").catch(() => null);
+      if (p && typeof p === "object") updateChrome(p);
+    }
+    refreshTimer = setInterval(() => {
+      if (state.busy) return;
+      if (document.visibilityState === "hidden") return;
+      loadTab(false);
+    }, 2000);
+    setInterval(tickClock, 30000);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

@@ -22,7 +22,7 @@
 | Van der Linde gang, chapters, era, epilogue | **GTA VI story state and mission safety** | Not transferable. Keep the mission-safe gate (`vise.story.is_mission_active`), do not rewrite story chapters or characters. No era/epilogue system. |
 | Children, pen pals, frontier social life | **Phone contacts, crew members, associates, social followers, dependents** | Kin/friends/rivals and crew succession cover the core. Future social links use phone contacts/social feed; no child NPC or pen-pal system. |
 | Rendered bullet-camera X-ray, crippling | **Injury log/forensic panel, scars, gameplay injury effects** | Current wounds/scars/trauma panel are Done; a rendered kill-cam or body-part debuffs are optional polish, not a required enRAGE pillar. |
-| F11 WinForms menu, map icons, weather/music | **In-game iFruit phone app (targets, messages, crews/hideouts, news, companions), F4 VISE menu, F8 overlay, radar blips, in-world news/social feed** | F4/F8 and reader panels exist; phone app research/design is in [phone-app-research.md](phone-app-research.md) (VISE tile + `PhoneApp` overlay first, phone-kit handset render target second); radar blips and turf/operation HUD remain future GTA-native presentation work. |
+| F11 WinForms menu, map icons, weather/music | **In-game iFruit phone app (targets, messages, crews/hideouts, news, companions), F4 VISE menu, F8 overlay, radar blips, in-world news/social feed** | **GRUDGE phone app delivered (Tier B)**: single iFruit tile, phone-kit 0.3.0 handset render target, six tabs (PULSE/TARGETS/CREWS/WIRE/ALLIES/LAB), Luau bridge and offline tests; F4/F8 and reader panels remain as fallback. GPS/contact/call-screen follow-ups, radar blips and turf/operation HUD remain future GTA-native presentation work. |
 
 **Explicitly dropped from the backlog as not GTA-natural:** camping and camp upkeep, trains, stagecoaches, wagons, horse care, frontier towns/saloons/sheriffs, wilderness natural spots, chapter/era/epilogue transitions, and RDR2-style night shelling.
 
@@ -48,7 +48,7 @@
 | Voice | Voices, greet scenes, dialogue | Existing GTA VI ambient voices + scoped local generation | Existing GTA VI ambient voice contexts played on live peds for 9 interaction kinds, toggle; local AI voice generation scoped only (`docs/voice-acting.md`) | **Partial** |
 | Simulation & saves | World simulation, save slices | Daily crew/city tick with per-save persistence | Daily tick (cooling, product/cash economy, agendas, crew wars, hideout seizures, street memorials, newspapers), deterministic RNG, chunked per-save `EVIW2` codec (legacy `EVIW1` decode), `vise.storage` fallback | **Done** (simpler than enRAGE's planning AI) |
 | Settings & content | INI, settings menu, editable JSON content | VISE storage/INI-equivalent settings, content packs | Authored data tables in Luau, F4 debug/actions menu, F8 debug panel; no settings persistence/override file yet | **Partial** |
-| Tests / tooling | Logic/save tests, logs | Offline VISE Mod Test Kit suite | 37 offline tests across 19 files, static validator, package/install scripts, manual checklist; in-game run pending | **Done offline** |
+| Tests / tooling | Logic/save tests, logs | Offline VISE Mod Test Kit suite + phone-kit host preview and headless DOM checks | 40 offline tests across 21 files, static validator, package/install scripts (including phone-kit installer), manual checklist with GRUDGE phone tests P1–P9; in-game run pending | **Done offline** |
 
 ## 3. Gaps closed in the depth + GTA VI adaptation pass
 
@@ -60,6 +60,7 @@
 - **Encounter squads:** Vengeful brings 1 crew ally, Murderous brings 2; runtime spawns/tracks/cleans them up and plays the ambush voice context on each; debug panel shows squad size; encoded in active encounter.
 - **Burner messages:** telegraph framing replaced by messages in code, logs and docs.
 - **Codec:** schema 2 `EVIW2`: REC carries need/stress/goal, FAC carries product/cash/agenda, `HIDEOUT` lines carry product/cash/guards, `MEMORIAL` lines carry street memorials and `ACTIVE` carries ally ids; legacy `EVIW1` saves decode and re-encode as `EVIW2`.
+- **GRUDGE phone app (Tier B):** single iFruit tile + phone-kit 0.3.0 handset render target + HTML/CSS/JS app with six GTA VI-styled tabs; Luau bridge queues `phone_kit.call` requests and answers on the script tick; runtime helpers shared with the F4 menu; offline tests, host preview and headless DOM checks pass; live in-game tests P1–P9 pending.
 
 ## 4. Remaining GTA VI-native gaps
 
@@ -70,7 +71,7 @@
 4. **Recognition & street rep** — multiple nearby witnesses, greet/taunt deeds via interaction-target natives, per-district street rep/heat numbers, mask/outfit visuals where host assets allow.
 5. **District life** — spawn/route records to urban routine hotspots (bar, club, gym, marina, motel, workplace) at the right hour; periodic sightings; bar/club/motel/parking-lot encounters.
 6. **Radar blips & turf/operation HUD** — blips for discovered hideouts, active nemesis and operations through VISE `game_ui`/`world_nav`; compact crew turf/operation status overlay.
-7. **In-game phone app (`GRUDGE`) & content settings** - single iFruit home tile + app covering pulse/targets/messages, crews/hideouts, local news/chronicle/memorials, recruits/companions and settings/debug; VISE `phone_app` overlay is Phase 1, true handset render target via phone-kit or in-house is Phase 2. Research, community findings, feature plan and GTA VI style tokens: [phone-app-research.md](phone-app-research.md). Settings/content overrides in `vise.storage` or INI/JSON.
+7. **GRUDGE phone follow-ups & content settings** - the Tier B app itself is delivered (single iFruit tile + phone-kit 0.3.0 handset render target + Luau bridge; see [phone-app-research.md](phone-app-research.md)). Remaining follow-ups: GPS/map destination buttons, callable Contacts/native call screen, operation alerts/notes, plus settings/content overrides in `vise.storage` or INI/JSON.
 8. **Local voice generation (scoped)** — corpus builder, generator, QA gates, `evi_voice` playback + fallback (`docs/voice-acting.md`).
 
 ### Needs host RE, C++ plugin work or authored world assets (not quick)

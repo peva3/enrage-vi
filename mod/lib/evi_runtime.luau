@@ -8,6 +8,7 @@ local World = require("evi_world")
 local Presenter = require("evi_presenter")
 local Persist = require("evi_persist")
 local Speech = require("evi_speech")
+local Phone = require("evi_phone")
 
 local ok_director, NpcDirector = pcall(require, "npc_director")
 if not ok_director then
@@ -266,6 +267,9 @@ function Runtime.new(opts: any?): any
         toasts = {},
         name_card = nil,
         pending_actions = {},
+        phone_inbox = {},
+        phone_attached = false,
+        phone_last_reply = nil,
         player = nil,
         district_id = Data.DISTRICTS[1].id,
         mission_active = false,
@@ -330,6 +334,10 @@ function Runtime:log(message: string)
 end
 
 function Runtime:init()
+    if self.opts.enable_phone ~= false then
+        Phone.attach(self)
+        self:log("phone bridge: " .. (if self.phone_attached then "attached" else "unavailable"))
+    end
     if self.opts.enable_menu == false then
         return
     end
@@ -803,6 +811,34 @@ function Runtime:_advance_day()
     self:log(string.format("day advanced to %d (%d events)", self.world.day, #events))
 end
 
+function Runtime:_toggle_mask()
+    World.set_masked(self.world, not self.world.masked)
+    self.dirty = true
+    if self.world.masked then
+        self:_toast("Mask on: deeds will not stick unless someone sees your face.", "info")
+        self:_hint("MASK ON", "No face, no grudge - unless a witness sees you.")
+    else
+        self:_toast("Mask off: your face is known again.", "info")
+    end
+    self:log("mask: " .. tostring(self.world.masked))
+end
+
+function Runtime:_toggle_speech()
+    self.speech_enabled = not self.speech_enabled
+    self.dirty = true
+    self:_toast(string.format("NPC voice reuse %s.", if self.speech_enabled then "on" else "off"), "info")
+    self:log("speech enabled: " .. tostring(self.speech_enabled))
+end
+
+function Runtime:_toggle_name_tags()
+    self.name_tags_enabled = not self.name_tags_enabled
+    self:_toast(string.format("In-world name tags %s.", if self.name_tags_enabled then "on" else "off"), "info")
+end
+
+function Runtime:_toggle_debug()
+    self.debug_overlay = not self.debug_overlay
+end
+
 function Runtime:_open_panel(title: string, lines: { string }, seconds: number?)
     self.panel = { title = title, lines = lines, expires = self.time + (seconds or 15.0) }
 end
@@ -882,14 +918,18 @@ function Runtime:_action_locate()
     }, 15.0)
 end
 
-function Runtime:_action_hit_operation()
-    local hideout = World.hideout_for_district(self.world, self.district_id)
-    if hideout == nil then
-        hideout = World.hideout_for_faction(self.world, Data.district_faction(self.district_id))
+function Runtime:_hit_hideout(hideout_id: string?): (any?, string?)
+    local hideout: any = nil
+    if hideout_id ~= nil then
+        hideout = World.get_hideout(self.world, hideout_id)
+    else
+        hideout = World.hideout_for_district(self.world, self.district_id)
+        if hideout == nil then
+            hideout = World.hideout_for_faction(self.world, Data.district_faction(self.district_id))
+        end
     end
     if hideout == nil then
-        self:_toast("No faction hideout in this district.", "warn")
-        return
+        return nil, if hideout_id ~= nil then "hideout_not_found" else "no_hideout_in_district"
     end
     local res, err = World.hit_operation(self.world, hideout.id, self.world.day)
     if res ~= nil then
@@ -897,8 +937,18 @@ function Runtime:_action_hit_operation()
         self:_toast(Presenter.toast_for_event(res, self.world), "danger")
         self:_hint("HIDEOUT HIT", string.format("%s: %d units of product and $%d taken.", res.hideout_name, res.loot_product, res.loot_cash))
         self:log(string.format("HIT %s: +%d product +$%d", res.hideout_name, res.loot_product, res.loot_cash))
-    else
-        self:_toast("Operation failed: " .. tostring(err), "warn")
+    end
+    return res, err
+end
+
+function Runtime:_action_hit_operation()
+    local res, err = self:_hit_hideout(nil)
+    if res == nil then
+        if err == "no_hideout_in_district" then
+            self:_toast("No faction hideout in this district.", "warn")
+        else
+            self:_toast("Operation failed: " .. tostring(err), "warn")
+        end
     end
 end
 
@@ -931,6 +981,46 @@ function Runtime:_interrogate_record(rec: any, question_id: string?)
     end
     self:log("interrogation failed: " .. tostring(err))
     return nil
+end
+
+function Runtime:_send_message_to(rec: any, act: string): (any?, string?)
+    if rec == nil then
+        return nil, "no_target"
+    end
+    local res, err = World.send_message(self.world, rec.id, act, self.world.day)
+    if res == nil then
+        return nil, err
+    end
+    self.dirty = true
+    self:_toast(string.format("Message (%s) sent to %s. Hate: %d", act, res.record_name, res.hate), "info")
+    self:log("MESSAGE " .. act .. " -> " .. res.record_name .. " hate " .. tostring(res.hate))
+    local ped: string? = nil
+    if self.encounter_handle ~= nil and self.world.active_encounter ~= nil and self.world.active_encounter.record_id == rec.id then
+        ped = self.encounter_handle
+    elseif self.tracked ~= nil and self.tracked.record_id == rec.id then
+        ped = self.tracked.handle
+    end
+    if ped ~= nil then
+        self:_speak(ped, if act == "peace" then "peace" elseif act == "threaten" then "threaten" else "kindness")
+    end
+    return res, nil
+end
+
+function Runtime:_recruit_record_target(rec: any): (any?, string?)
+    if rec == nil then
+        return nil, "target_unavailable"
+    end
+    if self.encounter_handle ~= nil and self.world.active_encounter ~= nil and self.world.active_encounter.record_id == rec.id then
+        self:_speak(self.encounter_handle, "spare_recruit")
+        self:_cleanup_encounter_actors()
+    end
+    local res, err = World.recruit_record(self.world, rec.id, self.world.day)
+    if res ~= nil then
+        self.dirty = true
+        self:_toast(Presenter.toast_for_event(res, self.world), "info")
+        self:log("RECRUIT " .. res.record_name)
+    end
+    return res, err
 end
 
 -- ---------------------------------------------------------------------------
@@ -979,9 +1069,9 @@ function Runtime:_default_spawn_companion(rec: any, player: any, on_ready: (stri
     return true, nil
 end
 
-function Runtime:_call_recruit(): boolean
+function Runtime:_call_recruit(record_id: string?): boolean
     for _, rid in ipairs(self.world.recruits or {}) do
-        if self.companions[rid] == nil then
+        if (record_id == nil or rid == record_id) and self.companions[rid] == nil then
             local rec = self.world.records[rid]
             if rec ~= nil then
                 local function on_ready(ped: string?, err: string?)
@@ -1231,20 +1321,9 @@ function Runtime:_process_actions()
             local rec = self:_top_alive_record()
             local act = if name == "message_peace" then "peace" elseif name == "message_threaten" then "threaten" else "payoff"
             if rec ~= nil then
-                local res = World.send_message(self.world, rec.id, act, self.world.day)
-                if res ~= nil then
-                    self.dirty = true
-                    self:_toast(string.format("Message (%s) sent to %s. Hate: %d", act, res.record_name, res.hate), "info")
-                    self:log("MESSAGE " .. act .. " -> " .. res.record_name .. " hate " .. tostring(res.hate))
-                    local ped: string? = nil
-                    if self.encounter_handle ~= nil and self.world.active_encounter ~= nil and self.world.active_encounter.record_id == rec.id then
-                        ped = self.encounter_handle
-                    elseif self.tracked ~= nil and self.tracked.record_id == rec.id then
-                        ped = self.tracked.handle
-                    end
-                    if ped ~= nil then
-                        self:_speak(ped, if act == "peace" then "peace" elseif act == "threaten" then "threaten" else "kindness")
-                    end
+                local res, err = self:_send_message_to(rec, act)
+                if res == nil then
+                    self:_toast("Message failed: " .. tostring(err), "warn")
                 end
             else
                 self:_toast("No one to message.", "warn")
@@ -1252,16 +1331,8 @@ function Runtime:_process_actions()
         elseif name == "recruit" then
             local rec = self:_top_alive_record()
             if rec ~= nil then
-                if self.encounter_handle ~= nil and self.world.active_encounter ~= nil and self.world.active_encounter.record_id == rec.id then
-                    self:_speak(self.encounter_handle, "spare_recruit")
-                    self:_cleanup_encounter_actors()
-                end
-                local res, err = World.recruit_record(self.world, rec.id, self.world.day)
-                if res ~= nil then
-                    self.dirty = true
-                    self:_toast(Presenter.toast_for_event(res, self.world), "info")
-                    self:log("RECRUIT " .. res.record_name)
-                else
+                local res, err = self:_recruit_record_target(rec)
+                if res == nil then
                     self:_toast("Recruit failed: " .. tostring(err), "warn")
                 end
             else
@@ -1282,15 +1353,7 @@ function Runtime:_process_actions()
         elseif name == "hit_operation" then
             self:_action_hit_operation()
         elseif name == "toggle_mask" then
-            World.set_masked(self.world, not self.world.masked)
-            self.dirty = true
-            if self.world.masked then
-                self:_toast("Mask on: deeds will not stick unless someone sees your face.", "info")
-                self:_hint("MASK ON", "No face, no grudge - unless a witness sees you.")
-            else
-                self:_toast("Mask off: your face is known again.", "info")
-            end
-            self:log("mask: " .. tostring(self.world.masked))
+            self:_toggle_mask()
         elseif name == "call_recruit" then
             self:_call_recruit()
         elseif name == "dismiss_companions" then
@@ -1298,15 +1361,11 @@ function Runtime:_process_actions()
             self:_toast("Companions dismissed.", "info")
             self:log("companions dismissed")
         elseif name == "toggle_name_tags" then
-            self.name_tags_enabled = not self.name_tags_enabled
-            self:_toast(string.format("In-world name tags %s.", if self.name_tags_enabled then "on" else "off"), "info")
+            self:_toggle_name_tags()
         elseif name == "toggle_speech" then
-            self.speech_enabled = not self.speech_enabled
-            self.dirty = true
-            self:_toast(string.format("NPC voice reuse %s.", if self.speech_enabled then "on" else "off"), "info")
-            self:log("speech enabled: " .. tostring(self.speech_enabled))
+            self:_toggle_speech()
         elseif name == "toggle_debug" then
-            self.debug_overlay = not self.debug_overlay
+            self:_toggle_debug()
         elseif name == "reset_world" then
             self:_cleanup_encounter_actors()
             self:_cleanup_companions()
@@ -1794,6 +1853,8 @@ function Runtime:tick(dt: number)
             self.bridge:poll()
         end)
     end
+    local phone_emit = if type(self.hooks.phone_emit) == "function" then self.hooks.phone_emit else nil
+    Phone.poll(self, phone_emit)
     self:_process_actions()
     if self.cast ~= nil then
         pcall(function()
@@ -1855,6 +1916,7 @@ function Runtime:get_overlay_state(): any
 end
 
 function Runtime:cleanup(reason: string?)
+    Phone.detach(self)
     if reason == "shutdown" then
         return
     end

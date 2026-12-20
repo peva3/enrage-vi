@@ -5,7 +5,7 @@
 - 🔄 In Progress
 - ⬜ Not Started
 
-## Current Phase — Expanded build delivered, awaiting in-game verification
+## Current Phase — GRUDGE phone app delivered, awaiting in-game verification
 
 | # | Status | Description |
 |---|--------|-------------|
@@ -22,8 +22,9 @@
 | 11 | ✅ | Expanded tests: 28 passed across 13 files; static validator 0 errors / 0 warnings; package + deploy refreshed |
 | 12 | ✅ | **Existing NPC voice reuse:** `evi_speech.luau` contexts + 0x48-byte request builder, runtime `_speak` on ambush/interrogation/spare/assault/kindness/companion/survival, F4 toggle, F8 speech state; `docs/voice-acting.md` research + local generation scope; tests → 31 passed across 15 files |
 | 13 | ✅ | **Depth pass + GTA VI-native adaptation:** needs/stress/goals + `need` interrogation question; crew agendas shaping product/cash/strike/hideout seizure; street memorials next day; crew war declarations + turf; encounter squads by hate tier spawned/voiced/cleaned in runtime; camps -> gang hideouts, supplies/treasury -> product/cash, funerals -> street memorials, telegraphs -> burner messages; codec `EVIW2` schema 2 with legacy `EVIW1` decode; GTA VI-native gap analysis in `docs/gap-analysis.md`; tests → 37 passed across 19 files |
-| 14 | 🔄 | Manual in-game run of `docs/manual-test-checklist.md` on VODKA including voice checks V1–V9 and hideout/street-memorial/agenda/squad checks (pending user; agent cannot observe live game) |
-| 15 | ⬜ | Triage in-game findings, tune native prompt/name-tag/companion/speech/squad/spawn/damage/save-blob behaviour |
+| 14 | ✅ | **GRUDGE Tier B phone app:** phone-kit 0.3.0 installed into VODKA (plugin/host/runtime/SDK, SHA-256 verified) + `scripts/install-phone-kit.ps1`; HTML/CSS/JS app in `mod/phone_app/grudge/` with original 128x128 icon and six handset-rendered tabs (PULSE, TARGETS, CREWS, WIRE, ALLIES, LAB); `evi_phone.luau` snapshot/action/queue-poll bridge wired through `evi_runtime.luau`; runtime helper refactor so app and F4 menu share actions; tests → 40 passed across 21 files; host preview + headless DOM checks pass |
+| 15 | 🔄 | Manual in-game run of `docs/manual-test-checklist.md` on VODKA, starting with GRUDGE phone tests P1–P9, plus voice checks V1–V9 and hideout/street-memorial/agenda/squad checks (pending user; agent cannot observe live game) |
+| 16 | ⬜ | Triage in-game findings, tune native prompt/name-tag/companion/speech/squad/phone/spawn/damage/save-blob behaviour |
 
 ## Completed Sprints
 
@@ -34,6 +35,7 @@
 | 2 | ✅ | Expanded build: gang hideouts/operations, disguise, wounds, routines, native prompts, name tags, companions, hints, reader panels (2026-12-19) |
 | 3 | ✅ | Ambient NPC voice reuse + voice-acting research/scope (`docs/voice-acting.md`), 31/31 tests (2026-12-19) |
 | 4 | ✅ | Depth pass + GTA VI-native adaptation: needs/stress/goals, crew agendas, street memorials, war declarations + turf, squads, EVIW2 codec + legacy decode, gap analysis reframed to GTA VI mechanics, 37/37 tests (2026-12-19) |
+| 5 | ✅ | Phone app research + Tier B build: phone-kit 0.3.0 dependency, GRUDGE app (HTML/CSS/JS + original icon), `evi_phone` bridge, runtime helpers, 40/40 tests, host preview + DOM checks (2026-12-19) |
 
 ## Voice generation backlog (scoped in `docs/voice-acting.md`; not built yet)
 
@@ -55,7 +57,8 @@
 | N5 | ⬜ | Optional trauma/kill-cam and body-part injury debuffs beyond wound records/panel; in-engine custom speech/lip-sync RE |
 | N6 | ⬜ | Radar blips + turf/operation HUD, settings/content overrides, radio/social feed integration, localisation, end-user packaging |
 | N7 | ⬜ | Local voice generation pipeline V1–V4 per `docs/voice-acting.md` |
-| N8 | ⬜ | **In-game iFruit phone app (`GRUDGE`)** per `docs/phone-app-research.md`: single VISE home tile + PhoneApp overlay (Phase 1: pulse, targets/messages, crews/hideouts, wire/news/memorials, allies, settings/debug), optional phone-kit handset render target (Phase 2), phone-specific tests + manual checklist |
+| N8 | ✅ | **GRUDGE Tier B in-game phone app**: single iFruit tile + phone-kit 0.3.0 handset render target + HTML/CSS/JS app, Luau bridge, six tabs (PULSE/TARGETS/CREWS/WIRE/ALLIES/LAB), offline tests, host preview and manual phone checklist P1–P9 (2026-12-19) |
+| N9 | ⬜ | GRUDGE phone follow-ups: GPS/map destination buttons (needs authored z coords), callable Contacts/native call screen integration, in-app notes/objectives for operations, optional phone-kit frame/UX polish |
 
 **Not GTA-native (dropped from backlog):** camping/camp upkeep, trains, stagecoaches, wagons, horse care, frontier towns/saloons/sheriffs, wilderness natural spots, chapter/era/epilogue transitions, RDR2-style night shelling. See `docs/gap-analysis.md` §1.
 
@@ -64,3 +67,4 @@
 - Every slice carries its tests and updates `TODO.md` in the same commit.
 - Game files, VODKA runtime, Anchor files and the parent `research/` folder are outside this repository and must never be committed here.
 - Licensing and public-release checks remain intentionally deferred until before any public release.
+- GRUDGE phone app depends on third-party **phone-kit 0.3.0** (MIT OR Apache-2.0) and Windows WebView2; see `THIRD_PARTY_NOTICES.md`, `third_party/phone-kit/`, and `scripts/install-phone-kit.ps1`.

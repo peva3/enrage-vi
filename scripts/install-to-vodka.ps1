@@ -23,3 +23,19 @@ Get-ChildItem -LiteralPath (Join-Path $mod 'lib') -Filter 'evi_*.luau' | ForEach
 Write-Host "Deployed enRAGE VI scripts into $scriptsDir"
 Write-Host "  entry: $scriptsDir\enrage_vi.luau"
 Write-Host "  libs:  $libDir\evi_*.luau"
+
+$appSrc = Join-Path $mod 'phone_app\grudge'
+$appDst = Join-Path $scriptsDir 'phone_kit\apps\grudge'
+if (Test-Path -LiteralPath $appSrc) {
+    New-Item -ItemType Directory -Force -Path $appDst | Out-Null
+    Copy-Item -Path (Join-Path $appSrc '*') -Destination $appDst -Recurse -Force
+    Write-Host "  app:   $appDst (GRUDGE phone-kit app)"
+}
+$kitRuntime = Join-Path $scriptsDir 'phone_kit_runtime.luau'
+$kitPlugin = Join-Path $Target 'plugins\phone-kit.asi'
+$kitHost = Join-Path $Target 'plugins\PhoneKit\phone-kit-host.exe'
+if (-not ((Test-Path -LiteralPath $kitRuntime) -and (Test-Path -LiteralPath $kitPlugin) -and (Test-Path -LiteralPath $kitHost))) {
+    Write-Warning "phone-kit is not installed in '$Target'. The GRUDGE tile needs it. Run: powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\install-phone-kit.ps1`" -Target `"$Target`""
+} else {
+    Write-Host "  phone-kit dependency: present"
+}

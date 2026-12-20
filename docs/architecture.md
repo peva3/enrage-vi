@@ -7,18 +7,22 @@
 ```
 enrage_vi.luau (entry)          F8 HUD overlay (name card, toasts, debug panel), tick + unload wiring
   |
-evi_runtime.luau                adapter + hooks: ped tracking, ambush spawn, day rollover, menu, saves
+evi_runtime.luau                adapter + hooks: ped tracking, ambush spawn, day rollover, menu, phone queue, saves
   |-- evi_presenter.luau        cards, toasts, newspaper/chronicle/debug/faction text (pure)
   |-- evi_persist.luau          chunked save/load with manifest + checksum (pure, injected API)
   |-- evi_speech.luau           existing ambient voice contexts + 0x48-byte speech request builder (pure)
+  |-- evi_phone.luau            GRUDGE phone snapshots/actions + phone-kit call queue/poll bridge (no natives; events guarded)
   |-- evi_world.luau            domain core: records, grudges, factions, relations, encounters... (pure)
         |-- evi_data.luau       authored content and tuning
         |-- evi_rng.luau        deterministic Park-Miller RNG
         |-- evi_codec.luau      compact EVIW2 world codec (encode/decode, legacy EVIW1 decode)
   (evi_json.luau is a small JSON helper kept for tests/tooling; world persistence uses EVIW2)
+
+mod/phone_app/grudge/           GRUDGE phone-kit app: app.json, index.html (HTML/CSS/JS), original icon.png
+third_party/phone-kit/          phone-kit license/notice texts (framework installed separately by script)
 ```
 
-**Rule:** `evi_world`, `evi_data`, `evi_rng`, `evi_codec`, `evi_persist`, `evi_presenter` never touch `vise` or natives. `evi_runtime` wraps every native call in `pcall`, exposes injectable `hooks` for offline tests, and uses VISE's built-in `npc_director`, `world_nav` and `menu_bridge` libraries from `scripts/lib/`.
+**Rule:** `evi_world`, `evi_data`, `evi_rng`, `evi_codec`, `evi_persist`, `evi_presenter` never touch `vise` or natives. `evi_runtime` wraps every native call in `pcall`, exposes injectable `hooks` for offline tests, and uses VISE's built-in `npc_director`, `world_nav`, `menu_bridge` and phone-kit's `phone_kit` event transport. `evi_phone` only builds JSON-safe tables and uses VISE's event bus for the phone queue; no game natives.
 
 ## 2. Domain model
 
@@ -100,6 +104,8 @@ Default hooks: `log`, `pressed_debug` (F8), `get_player` (PLAYER_PED_ID + coords
 
 Polling: every 0.5 s `_poll_game` refreshes mission state, detects clock wrap (hour < last_hour-12 -> advance day), refreshes player/district, runs `_poll_ambient` (nearest ped within 35 m; capture health; drop -> adopt + Assault; dead -> Killing) and `_poll_encounter`.
 
+Phone ticks: `Runtime:tick` calls `Phone.poll(self, phone_emit_hook)` before `_process_actions()`, so queued `phone_kit.call` requests are handled inside the script tick; replies go out as `phone_kit.reply` (or a test-injected emit hook). `grudge.action` requests that queue a runtime action (`trigger_ambush`, `reset_world`) are processed by `_process_actions()` in the same tick.
+
 ## 5. UI
 
 - `enrage_vi.luau` registers `vise.ui.on_hud(draw_overlay)` using `vise.ui.draw_rect`, `draw_text`, `viewport_size` in pcall.
@@ -107,6 +113,7 @@ Polling: every 0.5 s `_poll_game` refreshes mission state, detects clock wrap (h
 - Toasts: top-right stack up to 4, colored accent by kind (info/danger/warn), 5 s lifetime, max 6 queued.
 - F8 debug panel: top-left, 700 px wide, `Presenter.debug_lines` (day/district, counts, mission/encounter state, top 8 nemeses, recruits, latest 4 chronicle lines).
 - F4 VISE Menu -> Extensions & Custom Menus -> enRAGE VI: 23 actions via `menu_bridge` (`bridge:poll()` each tick).
+- **GRUDGE phone app (primary UI, Tier B)**: `mod/phone_app/grudge/app.json` registers a single home-grid tile (`GRUDGE`, original 128x128 round pink-eye `icon.png`). While open, phone-kit 0.3.0 swaps a 690x1206 render target onto the phone entity, renders the HTML/CSS/JS page via WebView2, forwards D-pad/A/B and gives the screen back on close. The page is designed at 345x603 CSS px, uses GTA VI-style tokens (background `#0b0c11`, panel `#20202c`, pink `#fd8ab4`/`#ff86ae`, white focus ring, `iFruit` status bar, pink header rule, 3x2 tabs, footer hints) and calls Luau through `phone.call('grudge.*')`. Tabs: PULSE, TARGETS (dossier, messages, interrogation, recruit), CREWS (rosters + local hideout hit), WIRE (district paper, chronicle, vigils), ALLIES (call/dismiss), LAB (toggles + simulation).
 
 ## 6. Expanded build additions (GTA VI-native, offline-verified, in-game pending)
 
@@ -124,7 +131,8 @@ Polling: every 0.5 s `_poll_game` refreshes mission state, detects clock wrap (h
 - **Existing NPC voice reuse**: `evi_speech.luau` holds the VISE-confirmed default ambient context hashes (`greet`, `greet_friendly`, `taunt`, `thanks`, `bye`, `insult`, `cheer`), the interaction mapping (`encounter_start -> taunt`, `assault_victim -> insult`, `interrogate -> taunt`, `spare_recruit -> thanks`, `recruit_spawn -> greet_friendly`, `kindness/peace -> thanks`, `threaten/survivor -> taunt`) and `build_request(context_hash, force_id, variation)` for the 0x48-byte `PLAY_PED_AMBIENT_SPEECH_NATIVE` request. Runtime default hook `play_speech` calls `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE` (`h,buf->b`) with a fresh force id per call; `_speak(ped, kind)` is invoked on ambush spawn, ambient assault, interrogation presses/actions, spare/recruit, companion spawn, kindness/payoff/peace/threaten messages and survival/escape/player-death outcomes. Toggle via F4 action `toggle_speech`; debug line shows `Speech: on/off`; logs `speech: <kind> -> <context>`. Missing contexts fall back to our hint/toast/subtitle text. Details/scoping for local voice generation in `docs/voice-acting.md`.
 - **Menu**: 23 actions on the F4 VISE page (added toggle mask, show trauma/X-ray, locate, hit gang hideout, call recruit, dismiss companions, toggle name tags, show hierarchy, toggle speech).
 - **Depth pass + GTA VI-native adaptation**: per-record `need`/`stress`/`goal` (stress +floor(delta/2) on hostile deeds, −5 on kindness; `need` question in `interrogate`; record card line); crew `agenda` (`expand`/`money`/`revenge`/`hold`) with daily growth bonuses, strike/seizure chance modifiers and hideout stock bonus; `World.declare_war` + initial war chronicle/news; **street memorials** scheduled next day on every death and processed by `advance_day` (candlelight vigil chronicle/news/event); `faction_territory` ("turf") and agenda shown in hierarchy/crew lines; `begin_encounter` fills `ally_ids` by tier (`SQUAD_ALLY_BY_TIER`: Vengeful 1, Murderous 2) from living crew members. Runtime `_spawn_encounter_allies_if_needed` spawns each ally via `spawn_ally` hook or `_default_spawn_ally` on the encounter's `NpcDirector` (same combat target, cleanup by `Director:cleanup`), stores handles in `encounter_ally_handles`, speaks the ambush context on each, logs and clears on encounter cleanup. Vocabulary and fields: hideouts -> `product`/`cash`/`guards`; messages -> `send_message`; street memorials -> `memorials`; no camps, telegraphs, funerals or frontier mechanics.
-- **Tests**: now 37 across 19 files (new `core_expanded`, `runtime_prompts`, `runtime_companions`, `world_roundtrip_expanded`, `speech`, `runtime_speech`, `core_depth`, `world_roundtrip_depth`, `runtime_squad`, `world_roundtrip_legacy`), all offline with VISE Mod Test Kit. Full GTA VI-native gap status in `docs/gap-analysis.md`.
+- **GRUDGE phone app (Tier B)**: `evi_phone.luau` provides `Phone.pulse/targets/target_detail/crews/wire/allies/settings/action/handle_call/receive/attach/detach/poll`. `Phone.attach` listens to `phone_kit.call`; calls queue in `runtime.phone_inbox` (max 64) and are answered on the tick. Runtime refactor adds shared helpers `_send_message_to`, `_recruit_record_target`, `_hit_hideout`, `_toggle_mask`, `_toggle_speech`, `_toggle_name_tags`, `_toggle_debug`, optional record-id `_call_recruit`; the F4 menu and GRUDGE app use the same helpers. Phone-kit 0.3.0 is installed into VODKA by `scripts/install-phone-kit.ps1` (SHA-256 verified); `scripts/install-to-vodka.ps1` copies the app to `Vodka\scripts\phone_kit\apps\grudge\`. Not yet included: GPS map destination, callable contacts/native call screen, stock WhatUp/reminder/feed writes.
+- **Tests**: now 40 across 21 files (new `core_expanded`, `runtime_prompts`, `runtime_companions`, `world_roundtrip_expanded`, `speech`, `runtime_speech`, `core_depth`, `world_roundtrip_depth`, `runtime_squad`, `world_roundtrip_legacy`, `phone_model`, `phone_runtime`), all offline with VISE Mod Test Kit. Full GTA VI-native gap status in `docs/gap-analysis.md`.
 
 ## 7. Failure handling
 
@@ -132,4 +140,5 @@ Polling: every 0.5 s `_poll_game` refreshes mission state, detects clock wrap (h
 - Encounter spawn failure/timeout -> abort cleanly, short cooldown, record kept.
 - Director cleanup on resolution/reload/remove (`Runtime:cleanup` calls `_cleanup_encounter_actors`, flushes dirty world except `"shutdown"`).
 - Save failure logs and retries; offline host without backend disables further save attempts after one log.
+- Phone requests are pcall-wrapped; handler errors become `{id, ok=false, v="..."}` replies so the page never hangs on a bad call. If phone-kit/WebView2/phone-kit event transport is unavailable, the bridge stays detached, the app shows a waiting state, and the F4/F8 UI remains functional.
 - `enrage_vi.luau` wraps `runtime.tick` in pcall and logs tick errors.

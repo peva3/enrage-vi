@@ -2,7 +2,7 @@
 
 > Research date: 2026-12-19. Scope: how to add an **enRAGE VI phone app** to GTA VI `1.0.2.1` on our VODKA + VISE 0.9.1 stack, what the app should do, and how to match the stock iFruit phone's layout and visual language.
 >
-> **Status:** research + proposed design only. No phone app code has been added yet. Nothing here has been verified in our running game by the agent; the save backup should still be kept before the first live phone test.
+> **Status: Tier B is implemented.** The user chose the seamless handset render-target route. The shipped build uses phone-kit 0.3.0 + a WebView2 HTML/CSS/JS app (`mod/phone_app/grudge/`) and the `evi_phone.luau` Luau bridge; see §4.3 for the implementation map and current scope. In-game manual verification is still pending; the save backup should be kept before the first live phone test.
 
 ## 1. Executive summary
 
@@ -15,12 +15,9 @@ There are two practical implementation tiers in the current GTA VI modding scene
 | **A. VISE tile + PhoneApp overlay** | Real home-screen tile via `vise.gameui.phone.app_add`; app screen drawn by `scripts/lib/phone_app.luau` in the calibrated phone screen rectangle using the VISE DX12 overlay (`enable_overlay = true`) | **Fastest, all-Luau, no new dependencies.** Ships with VISE 0.9.1, which is already in our VODKA install. | Overlay is drawn over the phone rectangle, not on the physical handset texture. Needs phone-rect calibration and input handling. |
 | **B. Tile + true handset render target** | Home tile via VISE; while open, a 690x1206 render target is swapped onto the phone entity's screen; app is HTML/CSS/JS rendered by a WebView2 host (phone-kit) or by a custom renderer | **Most seamless.** App appears on the actual phone in the player's hand, catches scene lighting, closes cleanly when the phone is put away. Proven by `phone-kit` apps in the wild. | Extra third-party mod layer (`phone-kit`, MIT/Apache-2.0) + WebView2 host process (300–500 MB while open, 15–30 fps). More moving parts than our current single-script Luau mod. |
 
-**Recommendation:** build the app in two stages.
+**Decision (user):** go straight to **Tier B**, so the app lives on the real handset screen and remains useful for end users. Tier A (VISE `PhoneApp` overlay) was not built; the F4/F8 interfaces remain as fallback/debug controls.
 
-1. **Phase 1 (next slice): Tier A** — a real iFruit home-screen tile (`GRUDGE` as working title) plus a VISE `PhoneApp`-driven, GTA VI-styled screen that wraps the existing `Runtime`/`World` actions. This is pure Luau, reuses libraries already installed in `Vodka\scripts\lib`, and validates the phone tile/launch/input path before taking on a WebView dependency.
-2. **Phase 2 (after live verification): evaluate Tier B** — keep the same app information architecture and Luau action bridge, and either adopt `phone-kit` for the rendered page or reuse the same handset render-target natives in our own renderer if the overlay feels pasted-on.
-
-The app's data/action layer should be UI-agnostic from day one (a `PhoneService` snapshot + action dispatcher) so Tier A can be swapped for Tier B without rewriting game logic.
+The delivered architecture keeps the game-side data/action layer UI-agnostic: `evi_phone.luau` exposes JSON-safe snapshot builders and an action dispatcher; phone-kit carries calls between the page and Luau and renders the page on the handset's render target.
 
 ## 2. What the platform and community actually provide
 
@@ -178,7 +175,7 @@ Sources: public GTA VI phone guides/screenshots (GTA Bites, AllThings, GTA Vice 
 
 ## 4. How to integrate with enRAGE VI
 
-### 4.1 Phase 1 architecture (all Luau, Tier A)
+### 4.1 Tier A architecture (not built — kept as fallback reference)
 
 Add a phone module pair while keeping the pure core clean:
 
@@ -199,15 +196,24 @@ mod/
 - **Performance:** build snapshots only when the app opens or after an action/day tick; do not scan all 64 records every frame. Keep draw to a handful of rects/texts per frame; no per-pixel loops (20k-step callback budget).
 - **Asset packaging:** add `mod/enrage_vi/...` or `mod/assets/enrage_vi/icons/grudge.png`; update `install-to-vodka.ps1` and `package.ps1` (currently copy only `.luau` files) to copy the icon/asset folder and package README/INSTALL references. VISE's `picture_load` reads under the scripts folder (or packages assets); verify path in live test.
 
-### 4.2 Phase 2 architecture (Tier B, seamless handset)
+### 4.2 Tier B architecture (implemented, seamless handset)
 
-If Phase 1 works and we want the real in-hand screen:
+The shipped build uses **Option B1 (phone-kit)** directly; Option B2 remains an in-house fallback if the dependency ever becomes undesirable.
 
-- **Option B1 — depend on `phone-kit`:** package our app as a phone-kit app (`app.json` with `label`/`entry`/`icon`, `index.html` designed for **345x603 CSS px** drawn at 2x, CSS/JS, 128x128 `icon.png`) and add a small Luau bridge script listening to `phone_kit.call`/`phone_kit.reply` + `vise.events.on("phone_kit.app")`. The bridge delegates to the same `Runtime:phone_snapshot()` / `phone_action()` used by Phase 1. UI is HTML/CSS with `shadcn-vi` (custom theme tokens matching §2.3) and phone-kit's controller focus navigation (D-pad focus, A/Enter click, B/Backspace back, dialog focus trap, `phone.raw` custom cursor option, `phone.on('pad')`). Requires user approval for adding phone-kit as a dependency (MIT/Apache-2.0, third-party plugin + WebView2 host) and a VODKA `plugins/` deploy step; update docs/package/install and licensing notice.
+- **Option B1 — depend on `phone-kit` (chosen):** package our app as a phone-kit app (`app.json` with `label`/`entry`/`icon`, `index.html` designed for **345x603 CSS px** drawn at 2x, CSS/JS, 128x128 `icon.png`) and add a small Luau bridge script listening to `phone_kit.call`/`phone_kit.reply` + `vise.events.on("phone_kit.app")`. The bridge delegates to the same `Runtime:phone_snapshot()` / `phone_action()` used by Phase 1. UI is HTML/CSS with `shadcn-vi` (custom theme tokens matching §2.3) and phone-kit's controller focus navigation (D-pad focus, A/Enter click, B/Backspace back, dialog focus trap, `phone.raw` custom cursor option, `phone.on('pad')`). Requires user approval for adding phone-kit as a dependency (MIT/Apache-2.0, third-party plugin + WebView2 host) and a VODKA `plugins/` deploy step; update docs/package/install and licensing notice.
 - **Option B2 — in-house renderer:** reuse the same native render-target swap sequence phone-kit documents (`_GET_MOBILE_PHONE_MODEL_FOR_PED`, hand attachment lookup, `_GET_ENTITY_RENDER_TARGET_ID`, `_ALLOCATE_RENDER_TARGET(690,1206,28,false)`, `_UPDATE_RENDER_TARGET_ON_ENTITY`, `SET_TEXT_RENDER_ID` + `ui_kit_draw` drawing, restore original target on close) with our own Luau screen renderer in `ui_kit` style. No WebView dependency, but more native surface and in-game verification; only pursue if we do not want the phone-kit dependency.
 - Keep the app's IA, copy and actions identical across tiers so players get the same `GRUDGE` app either way.
 
-## 5. Verification plan (when implementation starts)
+### 4.3 What the Tier B build actually contains
+
+- **Dependency:** phone-kit `0.3.0` (SHA-256 `85332443295f42342b239212cfea98dff1822609f5476ad7ac627c6690140539`) installed into VODKA by `scripts/install-phone-kit.ps1`; license/notice texts in `third_party/phone-kit/` and `THIRD_PARTY_NOTICES.md`. WebView2 Runtime 158+ is present on this machine.
+- **App (`mod/phone_app/grudge/`):** `app.json` (label `GRUDGE`, entry `index.html`, 128x128 original pink-eye `icon.png`), single-page HTML/CSS/JS. It uses phone-kit's page SDK base style, custom GTA VI tokens (background `#0b0c11`, panels `#20202c`, pink `#fd8ab4`/`#ff86ae`, white focus outline, 3x2 tab bar, status bar `iFruit`, footer hints) and its own focusable buttons; phone-kit handles D-pad focus, A/click, B/back, dialogs and closing. Tabs: **PULSE**, **TARGETS**, **CREWS**, **WIRE**, **ALLIES**, **LAB**.
+- **Luau bridge (`mod/lib/evi_phone.luau` + `evi_runtime.luau`):** `Phone.attach` subscribes to `phone_kit.call`; calls are queued and processed inside `Runtime:tick` (script tick) then answered with `phone_kit.reply`. RPCs: `grudge.ping`, `grudge.pulse`, `grudge.targets`, `grudge.target`, `grudge.crews`, `grudge.wire`, `grudge.allies`, `grudge.settings`, `grudge.action`. Actions: burner messages (peace/threaten/payoff), interrogation questions, recruit, hit hideout, call/dismiss companions, mask/speech/name-tag/debug toggles, simulate assault/kill/kindness, trigger ambush, advance day, reset world.
+- **Runtime helpers added:** `_send_message_to`, `_recruit_record_target`, `_hit_hideout`, `_toggle_mask`, `_toggle_speech`, `_toggle_name_tags`, `_toggle_debug`, optional-record-id `_call_recruit`; F4 menu actions reuse the same helpers so phone and menu behave identically.
+- **Not in this first build (future):** GPS/map destination buttons, callable Contacts/native `UiCallScreen` integration, stock WhatUp/reminder/feed writes (VISE 0.9.1 `NOT_SUPPORTED`), and in-app notes/objectives for physical operations. The original proposal for GPS buttons is deferred until authored coordinates/z-values are verified.
+- **Verification:** offline tests in `mod/tests/phone_model.test.luau` and `phone_runtime.test.luau`; host preview rendered via `phone-kit-host.exe --render grudge --demo --frames 3` and headless Edge DOM checks across every tab with mock data; live in-game checklist is `docs/manual-test-checklist.md` section "GRUDGE phone app tests". The script performs 2-second snapshot polling only for the active tab and only re-renders when the JSON snapshot changes.
+
+## 5. Verification plan (implemented and pending live checks)
 
 1. **Offline tests (VISE Mod Test Kit):**
    - `evi_phone_model` snapshot builders for pulse/targets/crews/wire/allies, after messages/hideout hit/day tick/memorial/recruit.
@@ -225,13 +231,13 @@ If Phase 1 works and we want the real in-hand screen:
 ## 6. Risks, limits and open questions
 
 - **Script-heap writes / stability:** home tile insertion is the riskiest native path in VISE's phone surface. Keep the save backup, test on a disposable save first, and keep a F4 menu/overlay fallback if the tile path fails on our build. VISE 0.9.1 has fixes for phone grids; still verify on our exact install.
-- **Overlay availability:** Tier A depends on `enable_overlay = true` (already set in `Vodka\vise.ini`) and on the overlay working with the game's phone screen rectangle; calibrate with `PhoneApp.calibrate` / `phone.set_screen_rect` if the phone rect shifts at our resolution.
+- **Overlay availability:** the shipped Tier B app does not depend on the VISE overlay; `enable_overlay = true` only matters for the existing F8 HUD/fallback overlays. (Tier A, if ever used as fallback, would need the calibrated phone rect.)
 - **Input conflicts:** D-pad/Enter/Backspace are also phone navigation keys; while the app is open, our script should consume/ignore them appropriately and not also trigger world prompts. `phone.is_open()` is the source of truth; verify put-away closes the app immediately.
 - **Grid capacity:** only one tile; if other mods add apps, VISE 0.9.1 handles cycles/pages, but do not add a second enRAGE tile.
-- **Third-party dependency decision (Tier B):** `phone-kit` adds a Rust WebView2 host + C plugin, 300–500 MB memory while open, extra install footprint, and a new dependency to track for updates/licensing (MIT/Apache-2.0; preserve notices; no Rockstar art/fonts). It is the most seamless option but should be an explicit user choice after Tier A proves the interaction.
+- **Third-party dependency (Tier B, chosen by user):** `phone-kit` adds a Rust WebView2 host + C plugin, 300–500 MB memory while open, extra install footprint, and a dependency to track for updates/licensing (MIT/Apache-2.0; notices kept; no Rockstar art/fonts). Pinned to 0.3.0 with SHA-256 verification in `scripts/install-phone-kit.ps1`. If phone-kit or WebView2 fails live, F4/F8 still work and the phone app can be debugged via `Vodka\vise.log` and the phone-kit host log.
 - **Stock phone writes unavailable:** no stock WhatUp/reminders/feed writes; don't promise them. Native call screen via contacts is promising but needs live verification.
 - **Fonts/art:** do not ship Rockstar icons/fonts. Use an original round icon and system/open-licensed fonts; match layout/colour/spacing rather than copying art.
-- **Open question for user:** do you want the app's in-world name to be `GRUDGE`, `enRAGE`, `HEAT`, `RIVAL`, or something else? And should Phase 1 ship now as the fast all-Luau overlay app, or should we go straight to phone-kit for the true handset screen?
+- **Resolved decisions:** in-world app name is **GRUDGE**, route is **Tier B (phone-kit handset render target)**, first build scope is six tabs (PULSE/TARGETS/CREWS/WIRE/ALLIES/LAB). Open follow-ups are listed in `TODO.md` N9 (GPS, contacts/call screen, in-app operation notes).
 
 ## 7. Sources
 

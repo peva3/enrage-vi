@@ -19,8 +19,24 @@ Copy-Item -LiteralPath (Join-Path $mod 'enrage_vi.luau') -Destination (Join-Path
 Get-ChildItem -LiteralPath (Join-Path $mod 'lib') -Filter 'evi_*.luau' | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $lib $_.Name)
 }
+$appSrc = Join-Path $mod 'phone_app\grudge'
+$appDst = Join-Path $scripts 'phone_kit\apps\grudge'
+if (Test-Path -LiteralPath $appSrc) {
+    New-Item -ItemType Directory -Force -Path $appDst | Out-Null
+    Copy-Item -Path (Join-Path $appSrc '*') -Destination $appDst -Recurse -Force
+}
 Copy-Item -LiteralPath (Join-Path $repo 'README.md') -Destination (Join-Path $stage 'README.md')
 Copy-Item -LiteralPath (Join-Path $repo 'docs\manual-test-checklist.md') -Destination (Join-Path $stage 'MANUAL_TEST_CHECKLIST.md')
+Copy-Item -LiteralPath (Join-Path $repo 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $stage 'THIRD_PARTY_NOTICES.md')
+$thirdPartySrc = Join-Path $repo 'third_party\phone-kit'
+$thirdPartyDst = Join-Path $stage 'third_party\phone-kit'
+if (Test-Path -LiteralPath $thirdPartySrc) {
+    New-Item -ItemType Directory -Force -Path $thirdPartyDst | Out-Null
+    Copy-Item -Path (Join-Path $thirdPartySrc '*') -Destination $thirdPartyDst -Recurse -Force
+}
+$toolsDir = Join-Path $stage 'tools'
+New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-phone-kit.ps1') -Destination (Join-Path $toolsDir 'install-phone-kit.ps1')
 
 $installText = @"
 enRAGE VI POC - install into a VISE-enabled VODKA folder
@@ -30,16 +46,24 @@ enRAGE VI POC - install into a VISE-enabled VODKA folder
    python vise-manage.py install --target "C:\Games\GTA-VI\Vodka" --bundle VISE-Runner-Bundle-0.9.1-windows-x64.zip
    python vise-manage.py doctor --target "C:\Games\GTA-VI\Vodka"
 
-2. Copy the scripts from this folder into the VODKA/VISE scripts folder:
-   - scripts\enrage_vi.luau        -> <Vodka>\scripts\enrage_vi.luau
-   - scripts\lib\evi_*.luau        -> <Vodka>\scripts\lib\evi_*.luau
-   Do not delete VISE's own scripts\lib files (npc_director.luau, menu_bridge.luau, world_nav.luau, ...).
+2. Install the phone-kit dependency (required for the GRUDGE phone app):
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools\install-phone-kit.ps1 -Target "C:\Games\GTA-VI\Vodka"
+   This downloads phone-kit 0.3.0 from its official GitHub release, verifies its SHA-256 and copies
+   phone-kit.asi, PhoneKit\phone-kit-host.exe, phone_kit_runtime.luau and the phone-kit SDK into VODKA.
+   See THIRD_PARTY_NOTICES.md and third_party\phone-kit\ for license/notice information.
 
-3. Start GTA VI through VODKA (or its launcher). In game:
+3. Copy the scripts from this folder into the VODKA/VISE scripts folder:
+   - scripts\enrage_vi.luau             -> <Vodka>\scripts\enrage_vi.luau
+   - scripts\lib\evi_*.luau             -> <Vodka>\scripts\lib\evi_*.luau
+   - scripts\phone_kit\apps\grudge\*    -> <Vodka>\scripts\phone_kit\apps\grudge\*
+   Do not delete VISE's own scripts\lib files or phone-kit's files (phone_kit_runtime.luau, scripts\phone_kit\sdk\*).
+
+4. Start GTA VI through VODKA (or its launcher). In game:
+   - Open the phone (D-pad Up), select the GRUDGE tile and press A/Cross.
    - F8 toggles the enRAGE VI debug overlay.
-   - F4 opens VISE Menu; open "Extensions & Custom Menus" -> "enRAGE VI" for debug actions.
+   - F4 opens VISE Menu; open "Extensions & Custom Menus" -> "enRAGE VI" for fallback actions.
 
-From the repository root, scripts\install-to-vodka.ps1 automates step 2.
+From the repository root, scripts\install-to-vodka.ps1 automates step 3; scripts\install-phone-kit.ps1 automates step 2.
 "@
 Set-Content -LiteralPath (Join-Path $stage 'INSTALL.txt') -Value $installText -Encoding ASCII
 

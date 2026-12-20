@@ -1,15 +1,20 @@
 # Manual In-Game Test Checklist (VODKA + VISE)
 
-> Offline suite: **37/37 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
+> Offline suite: **40/40 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
 
 ## Current deployment state (local machine, 2026-12-19)
 
-- **VISE v0.9.1** installed into `C:\Games\GTA-VI\Vodka` (`vise-manage.py doctor` → `HEALTHY (23 ok, 0 warnings, 0 errors)`).
-- **enRAGE VI expanded build** deployed to:
+- **VISE v0.9.1** installed into `C:\Games\GTA-VI\Vodka`.
+- **phone-kit v0.3.0** installed into `C:\Games\GTA-VI\Vodka` (required for the **GRUDGE** phone app):
+  - `plugins\phone-kit.asi`
+  - `plugins\PhoneKit\phone-kit-host.exe` (+ license/notice files)
+  - `scripts\phone_kit_runtime.luau`
+  - `scripts\phone_kit\sdk\phone-kit.js`, `phone-kit.css`
+- **enRAGE VI build with GRUDGE phone app** deployed to:
   - `C:\Games\GTA-VI\Vodka\scripts\enrage_vi.luau`
-  - `C:\Games\GTA-VI\Vodka\scripts\lib\evi_*.luau` (9 modules)
-- `vise-manage.py scripts list --target C:\Games\GTA-VI\Vodka` → `[ENABLED] enrage_vi.luau`.
-- Re-deploy any time from the repo: `scripts\install-to-vodka.ps1`.
+  - `C:\Games\GTA-VI\Vodka\scripts\lib\evi_*.luau` (10 modules, including `evi_phone.luau`)
+  - `C:\Games\GTA-VI\Vodka\scripts\phone_kit\apps\grudge\` (`app.json`, `index.html`, `icon.png`)
+- Re-deploy any time from the repo: `scripts\install-phone-kit.ps1 -Target C:\Games\GTA-VI\Vodka` (once per machine/update) then `scripts\install-to-vodka.ps1`.
 
 ## Before launching
 
@@ -24,7 +29,27 @@
 | M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Speech: on | Recruits: 0 | Companions: 0 | Hideouts found: 0/8`, top nemeses list, latest chronicle, footer hint |
 | M2 | Press **F8** again | Debug panel hides |
 | M3 | **F4 -> Extensions & Custom Menus -> enRAGE VI** | Page with 23 actions: Simulate assault/killing/kindness, Trigger ambush now, Advance world day, Interrogate, Send peace/threatening message, Recruit, Call a recruit, Dismiss companions, Hit local gang hideout, Toggle mask, Print/Show trauma/X-ray wounds, Locate top nemesis, Show crew hierarchy panel, Print chronicle/local news/factions, Toggle in-world name tags, Toggle NPC voice reuse, Toggle debug overlay, Reset world |
-| M4 | Check `vise.log` | `[evi] new world created: day 1, 32 records`, `district: ...`, no `Luau ... failed` from `enrage_vi.luau` |
+| M4 | Check `vise.log` | `[evi] new world created: day 1, 32 records`, `[evi] phone bridge: attached`, `district: ...`, no `Luau ... failed` from `enrage_vi.luau` or `phone_kit_runtime.luau` |
+
+## GRUDGE phone app tests (primary interface)
+
+Open the phone in game with **D-pad Up**. The GRUDGE tile is added to the iFruit home grid alongside the stock apps (original round pink-eye icon, label `GRUDGE` in the bottom pill when focused). Press **A / Cross** to open it. The app renders on the actual handset screen via phone-kit.
+
+| # | Action | Expected |
+| --- | --- | --- |
+| P1 | Open phone with D-pad Up, focus the **GRUDGE** tile and press A | The GRUDGE tile shows a round pink-eye icon and its label; pressing A draws the app on the handset: `iFruit` status bar with in-game clock, `GRUDGE` title, pink rule, 3x2 tabs (`PULSE`, `TARGETS`, `CREWS`, `WIRE`, `ALLIES`, `LAB`), footer `LIVE`. `vise.log` gets `[evi] phone action:` only when an action is used, no Luau errors. |
+| P2 | Use D-pad/arrow keys, A, B, and put the phone away | Focus ring moves through tabs and rows; A selects; B on a dossier returns to Targets; B at a root tab or putting the phone away closes the app and gives the handset screen back to the phone. Reopening the tile works. |
+| P3 | On **PULSE**, check the hero card, stats grid, top nemeses, latest chronicle and switches | Hero shows `Hunted` during an encounter (with target, tier and squad) or `Streets quiet`; stats match F8; switching **Mask / Voice / Tags** shows a toast and changes the button state, and F8/logs reflect the same change. |
+| P4 | Open **TARGETS**, select a nemesis, try dossier actions, then Back | Dossier shows identity, backstory, needs/stress/goal, scars/trauma, ledger, routine and action buttons. **Peace / Threaten / Pay off** update hate/truce with a toast; **Interrogate** questions return answers (leader/stash/plans/grudge/need); **Recruit** turns the target into a recruit (and cleans up the active encounter if it was the active nemesis). Back returns to the list; recruited targets disappear from it. |
+| P5 | Open **CREWS**, check crews, roster and local hideout; press **Hit hideout** | 8 crews show agenda, turf, product, cash, wars and roster; selecting a roster member opens their dossier. Local hideout card shows product/cash/guards. **Hit hideout** works once per day: toast `Hit <name>: +N product, +$M.`, hideout/crew stock drops, leader grudge rises; the button changes to disabled `Already hit today`; second attempt is rejected. |
+| P6 | Open **WIRE**: Local, district arrows, Chronicle, Vigils | **Local** shows `THE <DISTRICT PAPER>` with today's articles; arrows cycle districts and load that district's paper. **Chronicle** lists latest events newest first. **Vigils** lists street memorials: `Upcoming` before the day, `Held` after advancing a day. |
+| P7 | Open **ALLIES**: Call a recruit, then Dismiss companions | A waiting recruit shows `Waiting`; **Call / roll with me** spawns the companion (`With you` badge, F8 companions count 1). **Dismiss companions** clears companions and badge returns to `Waiting`. |
+| P8 | Open **LAB**: toggle switches; try **Simulate assault/killing/kindness**, **Trigger ambush now**, **Advance world day**, **Reset world** | Toggles match F8; simulation buttons show expected toast/results; **Trigger ambush now** starts an encounter (PULSE then shows `Hunted`); **Advance world day** increments the day badge; **Reset world** opens the confirm dialog (A on Cancel closes it; A on Confirm resets to Day 1, 32 records, no active encounter). |
+| P9 | Make a change (e.g. hit hideout or send a message), save the game, quit and reload | GRUDGE tile still appears, opens, and shows the persisted world state; save blobs still load (`[evi] loaded world`). Reloading the script in VISE re-adds the tile cleanly with no duplicate icons. |
+
+Phone app limitations in this build:
+- Requires **phone-kit 0.3.0** and the Windows WebView2 runtime (installed on this machine). If phone-kit or WebView2 fails, the GRUDGE tile will not appear and the F4/F8 interfaces still work. The host uses ~300–500 MB while an app is open and renders at 15–30 fps (fine for lists/settings).
+- The first GRUDGE build covers the mod menu plus dossiers, burner messages, hideout hits, news/chronicle/vigils, recruits and simulation. Roadmap items not yet in the app: GPS route buttons, callable Contacts/native call screen, reading stock WhatUp messages/reminders (VISE 0.9.1 does not support writing them), and physical hideout/operation scenes.
 
 ## Core loop tests
 
@@ -93,6 +118,7 @@ Local AI voice generation for the conversational gaps (interrogation answers, sp
 - Name tags use `debug_draw` world labels; they need the VISE overlay (`enable_overlay = true`).
 - Story-save blobs use up to 15 chunks of 3500 bytes + manifest under names `enRAGE VI` and `enRAGE VI 1..N`; falls back to `vise.storage`.
 - F8 is assumed free (VODKA defaults F5-F7, F9-F11). If it conflicts, change `pressed_debug` in `mod/lib/evi_runtime.luau` or use the VISE menu.
+- Phone app (GRUDGE): one tile only (stock grid has 15/16 slots; VISE 0.9.1 handles custom-app paging if other mods also add tiles). The tile is inserted via VISE's phone script-heap path; the save backup is your safety net for the first run. The app polls the world every 2 s while open and refreshes after each action; `vise.log` includes `[evi] phone action: ...` for dispatched actions. Check `C:\Games\GTA-VI\Vodka\vise.log` for `phone-kit` lines and the host log if the tile or frames fail.
 
 ## Offline verification (already passing)
 
