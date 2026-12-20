@@ -37,6 +37,7 @@ if (Test-Path -LiteralPath $thirdPartySrc) {
 $toolsDir = Join-Path $stage 'tools'
 New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-phone-kit.ps1') -Destination (Join-Path $toolsDir 'install-phone-kit.ps1')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'patch-phone-kit-input.ps1') -Destination (Join-Path $toolsDir 'patch-phone-kit-input.ps1')
 
 $installText = @"
 enRAGE VI POC - install into a VISE-enabled VODKA folder

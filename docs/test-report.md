@@ -54,12 +54,13 @@ Result: `OK: 11 .luau file(s) checked (0 errors, 0 warnings)` — all 17 native 
 - phone-kit 0.3.0 release zip downloaded from the official GitHub release; SHA-256 matched `85332443295f42342b239212cfea98dff1822609f5476ad7ac627c6690140539` before installing into `Vodka` (`plugins\phone-kit.asi`, `plugins\PhoneKit\phone-kit-host.exe`, `scripts\phone_kit_runtime.luau`, `scripts\phone_kit\sdk\*`).
 - **Host preview (WebView2, no game):** `phone-kit-host.exe --vise <preview folder> --demo --render grudge --frames 3` exited 0, logged `WebView2 started`, `opened grudge`, `phone-kit-host ready` with no page errors, and wrote three 690x1206 JPEG frames (~45 KB each) showing the GRUDGE shell (iFruit status bar, title, pink rule, 3x2 tabs, footer).
 - **Headless Edge DOM harness (mock snapshots, Chromium 158):** 10 cases covering PULSE, TARGETS, TARGET detail, CREWS, WIRE Local/Chronicle/Vigils, ALLIES, LAB and an action-click flow rendered the expected content with `ERRORS:` empty and toast `Operation complete.`; no offline/fallback view was shown.
+- **Input compatibility patch:** `scripts/patch-phone-kit-input.ps1` patches installed `phone_kit_runtime.luau` to read `PAD::IS_CONTROL_PRESSED` game actions (PS5 pads) before blocking, with VISE pad fallback and a held-B emergency close. Patched runtime passed Luau syntax validation (0 errors; 2 pre-existing phone-kit noop-stub warnings) and hot-reloaded in the live game (`[phone-kit] 0.3.0 loaded`, tile re-registered). Live controller navigation verification is still pending the next user test.
 - WebView2 Runtime found at `C:\Program Files (x86)\Microsoft\EdgeWebView\Application\158.0.4370.61`.
 
 ## Deployment verification
 
 - VISE v0.9.1 installed into `C:\Games\GTA-VI\Vodka`; `vise-manage.py doctor` → `Status: HEALTHY (23 ok, 0 warnings, 0 errors)`.
-- `scripts\install-phone-kit.ps1` installs phone-kit 0.3.0 into `Vodka`; `scripts\install-to-vodka.ps1` deploys `enrage_vi.luau` + 10 `evi_*.luau` modules to `Vodka\scripts` / `Vodka\scripts\lib` and `mod\phone_app\grudge\*` to `Vodka\scripts\phone_kit\apps\grudge\`; SHA-256 matched after deployment.
+- `scripts\install-phone-kit.ps1` installs phone-kit 0.3.0 into `Vodka` and applies `scripts\patch-phone-kit-input.ps1` to `scripts\phone_kit_runtime.luau`; `scripts\install-to-vodka.ps1` deploys `enrage_vi.luau` + 10 `evi_*.luau` modules to `Vodka\scripts` / `Vodka\scripts\lib` and `mod\phone_app\grudge\*` to `Vodka\scripts\phone_kit\apps\grudge\`; SHA-256 matched after deployment. The installer skips plugin/host copies when the installed bytes already match (so it can run while the game is open).
 - Package: `scripts\package.ps1` produces `dist\enrage-vi-poc.zip` + `.sha256` including the GRUDGE app, phone-kit installer tool and third-party notices.
 
 ## Not yet verified (requires the game)

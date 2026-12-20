@@ -464,6 +464,7 @@
   <footer class="g-footer">
     <span><b>A</b> Select</span>
     <span><b>B</b> Back / Close</span>
+    <span><b>D-pad / Arrows</b> Move</span>
     <span class="g-bridge offline" id="bridge">Waiting</span>
   </footer>
 </div>
@@ -560,7 +561,10 @@
   }
 
   function setBridge(online) {
-    state.connected = !!online;
+    online = !!online;
+    if (state.connected === online && bridgeEl.dataset.ready === "1") return;
+    state.connected = online;
+    bridgeEl.dataset.ready = "1";
     bridgeEl.textContent = online ? "Live" : "Waiting";
     bridgeEl.classList.toggle("offline", !online);
   }
@@ -588,16 +592,19 @@
   }
 
   function setSubtitle(text) {
-    subtitleEl.textContent = text;
+    const next = String(text == null ? "" : text);
+    if (subtitleEl.textContent !== next) subtitleEl.textContent = next;
   }
 
   function updateChrome(pulse) {
     if (!pulse) return;
     state.pulse = pulse;
     state.settings = pulse.settings || state.settings;
-    dayEl.textContent = "DAY " + (pulse.day == null ? "?" : pulse.day);
+    const nextDay = "DAY " + (pulse.day == null ? "?" : pulse.day);
+    if (dayEl.textContent !== nextDay) dayEl.textContent = nextDay;
     if (pulse.district) {
-      document.title = "GRUDGE · " + pulse.district;
+      const nextTitle = "GRUDGE · " + pulse.district;
+      if (document.title !== nextTitle) document.title = nextTitle;
     }
   }
 

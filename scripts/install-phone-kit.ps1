@@ -53,10 +53,33 @@ foreach ($rel in $required) {
     }
 }
 
+function Copy-IfChanged([string]$Source, [string]$Dest, [switch]$LockedWhenRunning) {
+    if (Test-Path -LiteralPath $Dest) {
+        $same = (Get-FileHash -Algorithm SHA256 -LiteralPath $Source).Hash -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $Dest).Hash
+        if ($same) {
+            return
+        }
+    }
+    try {
+        Copy-Item -LiteralPath $Source -Destination $Dest -Force
+    } catch {
+        if ($LockedWhenRunning) {
+            throw "Cannot update '$Dest' while the game is running. Close GTA VI/VODKA and run this installer again. ($($_.Exception.Message))"
+        }
+        throw
+    }
+}
+
 New-Item -ItemType Directory -Force -Path $hostDir | Out-Null
-Copy-Item -LiteralPath (Join-Path $root 'plugins\phone-kit.asi') -Destination (Join-Path $pluginsDir 'phone-kit.asi') -Force
-Copy-Item -LiteralPath (Join-Path $root 'plugins\PhoneKit\phone-kit-host.exe') -Destination (Join-Path $hostDir 'phone-kit-host.exe') -Force
+Copy-IfChanged (Join-Path $root 'plugins\phone-kit.asi') (Join-Path $pluginsDir 'phone-kit.asi') -LockedWhenRunning
+Copy-IfChanged (Join-Path $root 'plugins\PhoneKit\phone-kit-host.exe') (Join-Path $hostDir 'phone-kit-host.exe') -LockedWhenRunning
 Copy-Item -LiteralPath (Join-Path $root 'scripts\phone_kit_runtime.luau') -Destination (Join-Path $scriptsDir 'phone_kit_runtime.luau') -Force
+$patchScript = Join-Path $PSScriptRoot 'patch-phone-kit-input.ps1'
+if (Test-Path -LiteralPath $patchScript) {
+    & $patchScript -Path (Join-Path $scriptsDir 'phone_kit_runtime.luau')
+} else {
+    Write-Warning "patch-phone-kit-input.ps1 not found; PS5 controller input for the phone app will not work under VISE 0.9.1 + Kerosene."
+}
 New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
 Copy-Item -Path (Join-Path $root 'scripts\phone_kit\sdk\*') -Destination $sdkDir -Recurse -Force
 foreach ($lic in @('LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE.md')) {
