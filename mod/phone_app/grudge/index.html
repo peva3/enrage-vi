@@ -7,20 +7,35 @@
 <style>
   :root {
     --bg: #0b0c11;
-    --panel: #20202c;
-    --panel-2: #171821;
-    --line: rgba(255, 255, 255, 0.13);
-    --line-strong: rgba(255, 255, 255, 0.22);
-    --text: #f9f9f9;
-    --muted: #a5a3a6;
-    --dim: #86868c;
+    --surface: #1b1c25;
+    --surface-raised: #242531;
+    --line: rgba(255, 255, 255, 0.12);
+    --line-strong: rgba(255, 255, 255, 0.38);
+    --text: #f7f7fa;
+    --muted: #bcbac4;
+    --dim: #96949f;
     --pink: #fd8ab4;
-    --pink-hot: #ff86ae;
-    --pink-soft: rgba(253, 138, 180, 0.15);
-    --danger: #ff6467;
-    --good: #38d39f;
-    --warn: #ffc857;
+    --pink-ink: #1c0c13;
+    --pink-soft: rgba(253, 138, 180, 0.16);
+    --danger: #ff7a7c;
+    --danger-ink: #ffc0c1;
+    --danger-soft: rgba(255, 100, 103, 0.16);
+    --good: #54d9ad;
+    --good-soft: rgba(56, 211, 159, 0.14);
+    --warn: #ffd166;
     --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --radius: 16px;
+    --radius-sm: 12px;
+    --pad: 16px;
+    --gap: 10px;
+    --fs-title: 32px;
+    --fs-heading: 22px;
+    --fs-row: 20px;
+    --fs-body: 16px;
+    --fs-small: 14px;
+    --fs-tiny: 12px;
+    --fs-button: 17px;
+    --fs-button-small: 16px;
   }
 
   * { box-sizing: border-box; }
@@ -29,213 +44,240 @@
     height: 100%;
     background: var(--bg);
     color: var(--text);
-    font: 400 14px/1.35 var(--font);
+    font: 400 var(--fs-body)/1.4 var(--font);
     overflow: hidden;
     user-select: none;
     -webkit-font-smoothing: antialiased;
   }
 
   #app {
+    width: 100%;
+    max-width: 100%;
     height: 100vh;
     display: flex;
     flex-direction: column;
-    background:
-      radial-gradient(120% 70% at 100% 0%, rgba(253, 138, 180, 0.12), transparent 55%),
-      linear-gradient(180deg, #101019 0%, var(--bg) 45%);
+    overflow: hidden;
+    background: var(--bg);
   }
 
   .g-status {
     flex: none;
-    height: 24px;
-    padding: 0 14px;
+    height: 28px;
+    padding: 0 var(--pad);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 11px;
+    font-size: var(--fs-tiny);
     font-weight: 600;
-    letter-spacing: 0.04em;
     color: var(--muted);
-    background: rgba(4, 5, 8, 0.72);
+    background: #07080c;
   }
-  .g-status .g-brand { color: var(--text); letter-spacing: 0.02em; font-size: 12px; }
-  .g-status-right { display: flex; align-items: center; gap: 6px; }
+  .g-status .g-brand { color: var(--text); font-size: 13px; }
+  .g-status-right { display: flex; align-items: center; gap: 8px; }
   .g-battery {
-    width: 17px; height: 9px; border: 1px solid var(--muted); border-radius: 2px; position: relative;
+    width: 18px; height: 10px; border: 1px solid var(--muted); border-radius: 2px; position: relative;
   }
   .g-battery::before {
     content: ""; position: absolute; left: 1px; top: 1px; bottom: 1px; width: 11px;
     background: var(--good); border-radius: 1px;
   }
   .g-battery::after {
-    content: ""; position: absolute; right: -3px; top: 2px; width: 2px; height: 3px;
+    content: ""; position: absolute; right: -4px; top: 2px; width: 2px; height: 4px;
     background: var(--muted); border-radius: 1px;
   }
 
   .g-head {
     flex: none;
-    padding: 8px 14px 7px;
+    padding: 10px var(--pad) 12px;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 12px;
     border-bottom: 2px solid var(--pink);
   }
   .g-head h1 {
     margin: 0;
-    font-size: 24px;
+    font-size: var(--fs-title);
     line-height: 1;
     font-weight: 800;
-    letter-spacing: 0.13em;
+    letter-spacing: 0.05em;
     color: var(--text);
   }
   .g-head p {
-    margin: 4px 0 0;
-    font-size: 11px;
+    margin: 5px 0 0;
+    font-size: var(--fs-small);
     color: var(--muted);
-    letter-spacing: 0.03em;
   }
   .g-day {
     flex: none;
-    font-size: 10px;
+    font-size: 13px;
     font-weight: 700;
-    letter-spacing: 0.1em;
     color: var(--pink);
     border: 1px solid rgba(253, 138, 180, 0.5);
     background: var(--pink-soft);
     border-radius: 999px;
-    padding: 4px 8px;
+    padding: 6px 12px;
+    white-space: nowrap;
   }
 
   .g-tabs {
     flex: none;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    padding: 8px 12px 8px;
-  }
-  .g-tab {
-    height: 32px;
-    padding: 0 4px;
-    border: 1px solid var(--line-strong);
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.055);
-    color: var(--muted);
-    font: 700 10.5px/1 var(--font);
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-    text-align: center;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    display: flex;
+    gap: 8px;
+    padding: 10px var(--pad) 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .g-tabs::-webkit-scrollbar { display: none; }
+  .g-tab {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 108px;
+    height: 52px;
+    padding: 0 18px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font: 700 var(--fs-button)/1 var(--font);
+    text-align: center;
     cursor: pointer;
+    scroll-snap-align: center;
+    white-space: nowrap;
   }
   .g-tab[aria-selected="true"] {
-    background: var(--pink-soft);
+    background: var(--pink);
     border-color: var(--pink);
-    color: var(--pink);
-    box-shadow: inset 0 -2px 0 var(--pink);
+    color: var(--pink-ink);
   }
 
   .g-view {
     flex: 1;
+    width: 100%;
+    min-width: 0;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
-    padding: 2px 12px 16px;
+    padding: 8px var(--pad) 24px;
     scrollbar-width: none;
   }
   .g-view::-webkit-scrollbar { display: none; }
 
   .g-footer {
     flex: none;
-    height: 26px;
+    width: 100%;
+    min-width: 0;
+    height: 38px;
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0 12px;
-    font-size: 10px;
-    color: var(--dim);
-    background: rgba(4, 5, 8, 0.8);
+    padding: 0 var(--pad);
+    font-size: var(--fs-tiny);
+    color: var(--muted);
+    background: #07080c;
     border-top: 1px solid var(--line);
+    white-space: nowrap;
+    overflow: hidden;
   }
   .g-footer b { color: var(--text); font-weight: 700; }
   .g-bridge {
     margin-left: auto;
-    font-size: 9px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: var(--fs-tiny);
+    font-weight: 700;
     color: var(--pink);
   }
   .g-bridge.offline { color: var(--danger); }
 
   .card {
-    background: var(--panel);
+    background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 11px 12px;
-    margin-bottom: 8px;
+    border-radius: var(--radius);
+    padding: 18px var(--pad);
+    margin-bottom: 12px;
   }
-  .card.hero {
-    background:
-      linear-gradient(135deg, rgba(253, 138, 180, 0.16), transparent 58%),
-      var(--panel);
-    border-color: rgba(253, 138, 180, 0.28);
+  button.card {
+    display: block;
+    width: 100%;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
+  .card.hero { border-color: rgba(253, 138, 180, 0.5); }
   .card.danger {
-    background: linear-gradient(135deg, rgba(255, 100, 103, 0.2), transparent 62%), var(--panel);
-    border-color: rgba(255, 100, 103, 0.48);
+    background: var(--surface);
+    border-color: var(--danger);
+    border-left: 4px solid var(--danger);
   }
   .card h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: var(--fs-heading);
+    line-height: 1.25;
     font-weight: 700;
-    letter-spacing: 0.01em;
+    color: var(--text);
   }
   .card .lead {
-    margin: 4px 0 0;
-    font-size: 12px;
+    margin: 6px 0 0;
+    font-size: var(--fs-body);
+    line-height: 1.45;
     color: var(--muted);
   }
   .section-title {
-    margin: 12px 2px 6px;
-    font-size: 10.5px;
+    margin: 20px 2px 10px;
+    font-size: 15px;
     font-weight: 700;
-    letter-spacing: 0.13em;
-    text-transform: uppercase;
+    letter-spacing: 0.01em;
     color: var(--pink);
   }
-  .section-title:first-child { margin-top: 2px; }
+  .section-title:first-child { margin-top: 4px; }
 
   .stat-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    margin-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    margin-bottom: 12px;
   }
   .stat {
-    background: var(--panel);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 68px;
+    background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 11px;
-    padding: 8px 9px;
+    border-radius: var(--radius);
+    padding: 14px var(--pad);
   }
-  .stat b { display: block; font-size: 18px; line-height: 1.05; font-weight: 700; }
+  .stat b {
+    display: block;
+    font-size: 30px;
+    line-height: 1;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
   .stat span {
     display: block;
-    margin-top: 3px;
-    font-size: 9.5px;
+    font-size: var(--fs-body);
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--muted);
+    text-align: right;
   }
 
   button.row, .row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 14px;
     width: 100%;
-    padding: 9px 11px;
-    margin-bottom: 6px;
-    background: var(--panel);
+    min-height: 78px;
+    padding: 14px var(--pad);
+    margin-bottom: var(--gap);
+    background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius);
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -245,34 +287,49 @@
   button.row:disabled { opacity: 0.45; }
   .row-main { flex: 1; min-width: 0; }
   .row-title {
-    font-size: 13.5px;
+    display: block;
+    font-size: var(--fs-row);
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .row-sub {
-    margin-top: 2px;
-    font-size: 11.5px;
+    display: block;
+    margin-top: 4px;
+    font-size: var(--fs-small);
+    line-height: 1.35;
     color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .row-right { flex: none; text-align: right; }
-  .row-right .big { font-size: 16px; font-weight: 700; color: var(--pink); font-variant-numeric: tabular-nums; }
-  .row-right .tiny { font-size: 9.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+  .row-right .big {
+    display: block;
+    font-size: 26px;
+    line-height: 1.1;
+    font-weight: 700;
+    color: var(--pink);
+    font-variant-numeric: tabular-nums;
+  }
+  .row-right .tiny {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--fs-tiny);
+    font-weight: 600;
+    color: var(--muted);
+  }
   .row-icon {
     flex: none;
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
     display: grid;
     place-items: center;
-    background: rgba(253, 138, 180, 0.13);
-    border: 1px solid rgba(253, 138, 180, 0.25);
+    background: var(--pink-soft);
+    border: 1px solid rgba(253, 138, 180, 0.28);
     color: var(--pink);
-    font-size: 14px;
+    font-size: 22px;
     font-weight: 800;
   }
 
@@ -280,129 +337,144 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 2px 6px;
+    padding: 4px 10px;
     border-radius: 999px;
-    border: 1px solid rgba(253, 138, 180, 0.4);
+    border: 1px solid rgba(253, 138, 180, 0.45);
     background: var(--pink-soft);
     color: var(--pink);
-    font-size: 9.5px;
+    font-size: var(--fs-tiny);
     font-weight: 700;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    line-height: 1.2;
     vertical-align: middle;
+    white-space: nowrap;
   }
-  .badge.danger { border-color: rgba(255, 100, 103, 0.5); background: rgba(255, 100, 103, 0.15); color: #ff9da0; }
-  .badge.good { border-color: rgba(56, 211, 159, 0.45); background: rgba(56, 211, 159, 0.13); color: var(--good); }
+  .badge.danger { border-color: var(--danger); background: var(--danger-soft); color: var(--danger-ink); }
+  .badge.good { border-color: rgba(56, 211, 159, 0.5); background: var(--good-soft); color: var(--good); }
   .badge.muted { border-color: var(--line-strong); background: rgba(255, 255, 255, 0.06); color: var(--muted); }
 
   .kv {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-    padding: 3px 0;
-    font-size: 12.5px;
-    line-height: 1.35;
+    gap: 14px;
+    padding: 6px 0;
+    font-size: var(--fs-body);
+    line-height: 1.45;
   }
   .kv > :first-child { color: var(--muted); flex: none; }
   .kv > :last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
-  .kv.stack { flex-direction: column; gap: 2px; }
+  .kv.stack { flex-direction: column; gap: 3px; }
   .kv.stack > :last-child { text-align: left; }
 
   .meter {
-    height: 6px;
-    margin-top: 5px;
+    height: 8px;
+    margin-top: 6px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.12);
     overflow: hidden;
   }
-  .meter > i { display: block; height: 100%; background: linear-gradient(90deg, var(--pink), var(--pink-hot)); border-radius: 999px; }
-  .meter.danger > i { background: linear-gradient(90deg, #ff6467, #ff9a6c); }
+  .meter > i { display: block; height: 100%; background: var(--pink); border-radius: 999px; }
+  .meter.danger > i { background: var(--danger); }
 
-  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
-  .btn-grid.three { grid-template-columns: repeat(3, 1fr); }
+  .btn-grid {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    margin-bottom: 12px;
+  }
+  .btn-grid.three { flex-direction: column; }
   .g-btn {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    min-height: 36px;
+    gap: 8px;
+    min-height: 54px;
     width: 100%;
-    padding: 7px 8px;
+    padding: 12px var(--pad);
     border: 1px solid var(--line-strong);
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.065);
+    border-radius: 14px;
+    background: var(--surface);
     color: var(--text);
-    font: 600 12px/1.2 var(--font);
+    font: 600 var(--fs-button)/1.25 var(--font);
     text-align: center;
     cursor: pointer;
   }
-  .g-btn.primary { background: var(--pink); border-color: var(--pink); color: #1c0c13; font-weight: 700; }
-  .g-btn.danger { background: rgba(255, 100, 103, 0.14); border-color: rgba(255, 100, 103, 0.55); color: #ff9da0; }
-  .g-btn.good { background: rgba(56, 211, 159, 0.13); border-color: rgba(56, 211, 159, 0.45); color: var(--good); }
+  .g-btn.toggle { justify-content: space-between; text-align: left; }
+  .g-btn.toggle span:last-child { font-size: var(--fs-small); font-weight: 700; }
+  .g-btn.primary { background: var(--pink); border-color: var(--pink); color: var(--pink-ink); font-weight: 700; }
+  .g-btn.danger { background: var(--danger-soft); border-color: var(--danger); color: var(--danger-ink); }
+  .g-btn.good { background: var(--good-soft); border-color: rgba(56, 211, 159, 0.5); color: var(--good); }
   .g-btn.ghost { background: transparent; }
-  .g-btn.small { min-height: 30px; padding: 5px 7px; font-size: 11px; }
+  .g-btn.small { min-height: 50px; padding: 10px 14px; font-size: var(--fs-button-small); }
   .g-btn.block { width: 100%; }
-  .g-btn:disabled { opacity: 0.42; cursor: default; }
+  .g-btn:disabled { opacity: 0.45; cursor: default; }
 
   .g-inline {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-bottom: 6px;
+    gap: var(--gap);
+    margin-bottom: 12px;
   }
   .g-inline .g-inline-label {
     flex: 1;
+    min-width: 0;
     text-align: center;
-    font-size: 12px;
+    font-size: var(--fs-button);
     font-weight: 600;
     color: var(--text);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .g-inline .g-btn { width: auto; min-width: 34px; flex: none; }
+  .g-inline .g-btn {
+    width: 54px;
+    min-width: 54px;
+    min-height: 54px;
+    padding: 0;
+    flex: none;
+    font-size: 24px;
+  }
 
   .g-note {
-    margin: 4px 0 8px;
-    padding: 8px 10px;
-    border-radius: 10px;
+    margin: 6px 0 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
     border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.035);
+    background: rgba(255, 255, 255, 0.04);
     color: var(--muted);
-    font-size: 11.5px;
-    line-height: 1.4;
+    font-size: 14px;
+    line-height: 1.5;
   }
   .g-empty {
-    padding: 18px 12px;
+    padding: 30px 18px;
     text-align: center;
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: var(--fs-body);
     border: 1px dashed var(--line-strong);
-    border-radius: 12px;
-    margin-bottom: 8px;
+    border-radius: var(--radius);
+    margin-bottom: 12px;
   }
-  .g-loading { padding: 24px 10px; text-align: center; color: var(--muted); font-size: 12.5px; }
+  .g-loading { padding: 36px 16px; text-align: center; color: var(--muted); font-size: var(--fs-body); line-height: 1.5; }
 
   .g-toasts {
     position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: 32px;
+    left: var(--pad);
+    right: var(--pad);
+    bottom: 48px;
     z-index: 30;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     pointer-events: none;
   }
   .g-toast {
-    padding: 8px 10px;
-    border-radius: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
     border: 1px solid var(--line-strong);
     border-left: 4px solid var(--pink);
-    background: #262330;
+    background: var(--surface-raised);
     color: var(--text);
-    font-size: 12px;
-    line-height: 1.35;
+    font-size: 15px;
+    line-height: 1.4;
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
   }
   .g-toast.danger { border-left-color: var(--danger); }
@@ -410,21 +482,25 @@
   .g-toast.good { border-left-color: var(--good); }
 
   dialog.g-dialog {
-    width: calc(100% - 28px);
-    max-width: 310px;
-    padding: 15px;
-    border-radius: 16px;
+    width: calc(100% - 32px);
+    max-width: 320px;
+    padding: 20px;
+    border-radius: 20px;
     border: 1px solid var(--line-strong);
-    background: var(--panel);
+    background: var(--surface);
     color: var(--text);
   }
-  dialog.g-dialog::backdrop { background: rgba(0, 0, 0, 0.62); }
-  dialog.g-dialog h2 { margin: 0 0 6px; font-size: 17px; }
-  dialog.g-dialog p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
-  .g-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  dialog.g-dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+  dialog.g-dialog h2 { margin: 0 0 8px; font-size: var(--fs-heading); color: var(--text); }
+  dialog.g-dialog p { margin: 0 0 16px; font-size: var(--fs-body); line-height: 1.45; color: var(--muted); }
+  .g-dialog-actions { display: flex; flex-direction: column; gap: var(--gap); }
 
-  .pk-focus { outline: 2px solid #ffffff; outline-offset: 2px; }
+  .pk-focus { outline: 3px solid #ffffff; outline-offset: 2px; }
   .g-tab.pk-focus { outline-color: #ffffff; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
 </style>
 </head>
 <body>
@@ -462,9 +538,9 @@
   <div class="g-toasts" id="toasts" aria-live="polite"></div>
 
   <footer class="g-footer">
-    <span><b>A / Cross</b> Select</span>
-    <span><b>B / Circle</b> Back / Close</span>
-    <span><b>D-pad / Arrows</b> Move</span>
+    <span><b>Cross</b> Select</span>
+    <span><b>Circle</b> Back</span>
+    <span><b>D-pad</b> Move</span>
     <span class="g-bridge offline" id="bridge">Waiting</span>
   </footer>
 </div>
@@ -610,15 +686,13 @@
 
   function targetRow(t, opts) {
     const o = opts || {};
-    const tierClass = t.tier === "Murderous" ? "danger" : (t.tier === "Vengeful" ? "" : "muted");
-    const labels = t.active ? '<span class="badge danger">Hunted</span> ' : "";
+    const labels = t.active ? ' <span class="badge danger">Hunted</span>' : "";
     return `
       <button type="button" class="row" data-act="open_target" data-id="${esc(t.id)}"${o.autofocus ? " autofocus" : ""}>
         <span class="row-icon">${esc((t.name || "?").slice(0, 1).toUpperCase())}</span>
         <span class="row-main">
-          <span class="row-title">${esc(t.name)} ${labels}</span>
-          <span class="row-sub">${esc(t.temper)} ${esc(t.rank_name)} · ${esc(t.crew_name)} · ${esc(t.district)}</span>
-          <span class="row-sub">Needs ${esc(t.need)} · Stress ${esc(t.stress)}</span>
+          <span class="row-title">${esc(t.name)}${labels}</span>
+          <span class="row-sub">${esc(t.temper)} · ${esc(t.crew_name)} · ${esc(t.district)}</span>
         </span>
         <span class="row-right">
           <span class="big">${esc(t.hate)}</span>
@@ -627,54 +701,56 @@
       </button>`;
   }
 
+  function toggleButton(act, label, on) {
+    return `<button type="button" class="g-btn toggle ${on ? "primary" : ""}" data-act="${act}" aria-pressed="${on ? "true" : "false"}"><span>${esc(label)}</span><span>${on ? "ON" : "OFF"}</span></button>`;
+  }
+
   function renderPulse(p) {
     const s = p.settings || {};
     const stats = p.stats || {};
-    const top = arr(p.top);
-    const latest = arr(p.latest);
+    const top = arr(p.top).slice(0, 3);
+    const latest = arr(p.latest).slice(0, 2);
     const active = p.active_encounter;
 
     let html = "";
     if (active) {
-      const recId = active.record_id ? ` data-act="open_target" data-id="${esc(active.record_id)}"` : "";
       const tag = active.record_id ? "button" : "div";
+      const attrs = active.record_id ? ` type="button" data-act="open_target" data-id="${esc(active.record_id)}"` : "";
       html += `
-        <${tag} type="button" class="card danger"${recId} style="display:block;width:100%;text-align:left;color:inherit;font:inherit;${active.record_id ? "cursor:pointer;" : ""}">
+        <${tag}${attrs} class="card danger">
           <span class="badge danger">Hunted</span>
-          <h2 style="margin-top:6px">${esc(active.record_name || "A nemesis")} is coming for you</h2>
+          <h2 style="margin-top:8px">${esc(active.record_name || "A nemesis")} is coming for you</h2>
           <p class="lead">${esc(active.tier || "")} · Squad ${esc(active.squad || 1)} · ${esc(active.state || "approaching")}</p>
         </${tag}>`;
     } else {
       html += `
         <div class="card hero">
           <span class="badge ${p.mission_active ? "muted" : "good"}">${p.mission_active ? "Mission active" : "Streets quiet"}</span>
-          <h2 style="margin-top:6px">${esc(p.district || "Leonida")}</h2>
+          <h2 style="margin-top:8px">${esc(p.district || "Leonida")}</h2>
           <p class="lead">${p.mission_active ? "Ambushes are paused while a story mission is running." : "No active encounter. The city keeps its own books."}</p>
         </div>`;
     }
 
     html += `
       <div class="stat-grid">
-        <div class="stat"><b>${esc(stats.alive == null ? "–" : stats.alive)}</b><span>Alive</span></div>
         <div class="stat"><b>${esc(stats.nemeses == null ? "–" : stats.nemeses)}</b><span>Nemeses</span></div>
-        <div class="stat"><b>${esc(stats.hideouts_found == null ? "–" : stats.hideouts_found)}/${esc(stats.hideouts_total == null ? "–" : stats.hideouts_total)}</b><span>Hideouts</span></div>
         <div class="stat"><b>${esc(stats.recruits == null ? "0" : stats.recruits)}</b><span>Recruits</span></div>
         <div class="stat"><b>${esc(stats.companions == null ? "0" : stats.companions)}</b><span>With you</span></div>
-        <div class="stat"><b>${esc(stats.encounters_started == null ? "0" : stats.encounters_started)}</b><span>Ambushes</span></div>
+        <div class="stat"><b>${esc(stats.hideouts_found == null ? "–" : stats.hideouts_found)}/${esc(stats.hideouts_total == null ? "–" : stats.hideouts_total)}</b><span>Hideouts found</span></div>
       </div>`;
 
     html += `<div class="section-title">Switches</div>
-      <div class="btn-grid three">
-        <button type="button" class="g-btn small ${s.masked ? "primary" : ""}" data-act="toggle_mask">Mask ${s.masked ? "ON" : "OFF"}</button>
-        <button type="button" class="g-btn small ${s.speech_enabled ? "primary" : ""}" data-act="toggle_speech">Voice ${s.speech_enabled ? "ON" : "OFF"}</button>
-        <button type="button" class="g-btn small ${s.name_tags_enabled ? "primary" : ""}" data-act="toggle_name_tags">Tags ${s.name_tags_enabled ? "ON" : "OFF"}</button>
+      <div class="btn-grid">
+        ${toggleButton("toggle_mask", "Mask", !!s.masked)}
+        ${toggleButton("toggle_speech", "Voice reuse", !!s.speech_enabled)}
+        ${toggleButton("toggle_name_tags", "Name tags", !!s.name_tags_enabled)}
       </div>`;
 
     html += `<div class="section-title">Top nemeses</div>`;
     if (!top.length) {
       html += `<div class="g-empty">Nobody hates you yet. Give it time.</div>`;
     } else {
-      html += top.map((t, i) => targetRow(t, { autofocus: i === 0 && state.lastRender === "" })).join("");
+      html += top.map((t) => targetRow(t)).join("");
     }
 
     html += `<div class="section-title">Latest on the street</div>`;
@@ -685,7 +761,7 @@
         <div class="row static">
           <span class="row-main">
             <span class="row-sub" style="color:var(--pink);font-weight:700">DAY ${esc(e.day)} · ${esc(String(e.kind || "event").toUpperCase())}</span>
-            <span class="row-title" style="white-space:normal">${esc(e.text)}</span>
+            <span class="row-title" style="margin-top:4px">${esc(e.text)}</span>
           </span>
         </div>`).join("");
     }
@@ -830,20 +906,20 @@
     } else {
       html += `
         <div class="card hero">
-          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+          <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap">
             <div style="min-width:0">
               <h2>${esc(local.name)}</h2>
               <p class="lead">${esc(local.owner)} · ${esc(local.district)}</p>
             </div>
             <span class="badge ${local.hit_today ? "muted" : "danger"}">${local.hit_today ? "Hit today" : "Open"}</span>
           </div>
-          <div class="stat-grid" style="margin-top:8px;margin-bottom:8px">
+          <button type="button" class="g-btn ${local.can_hit ? "primary" : "ghost"} block" style="margin-top:14px" data-act="hit_operation" data-id="${esc(local.id)}" ${local.can_hit ? "" : "disabled"}>${local.hit_today ? "Already hit today" : "Hit hideout"}</button>
+          <div class="g-note">One hit per day. Takes product and cash; the crew leader remembers.</div>
+          <div class="stat-grid" style="margin-top:0;margin-bottom:0">
             <div class="stat"><b>${esc(local.product)}</b><span>Product</span></div>
             <div class="stat"><b>$${fmtNum(local.cash)}</b><span>Cash</span></div>
             <div class="stat"><b>${esc(local.guards)}</b><span>Guards</span></div>
           </div>
-          <button type="button" class="g-btn ${local.can_hit ? "primary" : "ghost"} block" data-act="hit_operation" data-id="${esc(local.id)}" ${local.can_hit ? "" : "disabled"}>${local.hit_today ? "Already hit today" : "Hit hideout"}</button>
-          <div class="g-note">One hit per day. Takes product and cash; the crew leader remembers.</div>
         </div>`;
     }
 
@@ -854,41 +930,39 @@
         <div class="row static">
           <span class="row-main">
             <span class="row-title">${esc(h.name)}</span>
-            <span class="row-sub">${esc(h.owner)} · ${esc(h.district)} · ${esc(h.discovered ? "Found" : "Unconfirmed")}</span>
+            <span class="row-sub">${esc(h.owner)} · ${esc(h.district)}</span>
+            <span class="row-sub">${esc(h.product)} product · $${fmtNum(h.cash)} · ${esc(h.guards)} guards</span>
           </span>
-          <span class="row-right"><span class="big" style="font-size:13px">${esc(h.product)} / $${fmtNum(h.cash)}</span><span class="tiny">${esc(h.guards)} guards</span></span>
+          <span class="row-right"><span class="badge ${h.discovered ? "good" : "muted"}">${h.discovered ? "Found" : "Unconfirmed"}</span></span>
         </div>`;
     }
 
     html += `<div class="section-title">Crews · ${esc(crews.length)}</div>`;
-    let firstMember = true;
     for (const c of crews) {
       const wars = arr(c.wars);
       html += `
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
             <div style="min-width:0">
               <h2>${esc(c.name)}</h2>
               <p class="lead">${esc(c.leader ? "Leader: " + c.leader : "No leader")} · ${esc(c.home_name)}</p>
             </div>
             <span class="badge">${esc(c.agenda)}</span>
           </div>
-          <div class="kv" style="margin-top:6px"><span>Turf</span><span>${esc(c.turf)} / ${esc(c.turf_total)} hideouts</span></div>
+          <div class="kv" style="margin-top:10px"><span>Turf</span><span>${esc(c.turf)} / ${esc(c.turf_total)} hideouts</span></div>
           <div class="kv"><span>Product / cash</span><span>${esc(c.product)} / $${fmtNum(c.cash)}</span></div>
           ${wars.length ? `<div class="kv"><span>At war with</span><span>${esc(wars.join(", "))}</span></div>` : ""}
         </div>`;
       for (const rank of arr(c.roster)) {
         for (const m of arr(rank.members)) {
-          const tierClass = m.tier === "Murderous" ? "danger" : "muted";
           html += `
-            <button type="button" class="row" data-act="open_target" data-id="${esc(m.id)}"${firstMember ? " autofocus" : ""}>
+            <button type="button" class="row" data-act="open_target" data-id="${esc(m.id)}">
               <span class="row-main">
                 <span class="row-title">${esc(m.name)}</span>
                 <span class="row-sub">${esc(rank.rank_name)} · ${esc(m.temper)}</span>
               </span>
-              <span class="row-right"><span class="big" style="font-size:14px">${esc(m.hate)}</span><span class="tiny">${esc(m.tier)}</span></span>
+              <span class="row-right"><span class="big" style="font-size:22px">${esc(m.hate)}</span><span class="tiny">${esc(m.tier)}</span></span>
             </button>`;
-          firstMember = false;
         }
       }
     }
@@ -926,9 +1000,9 @@
         for (const a of articles) {
           html += `
             <div class="card">
-              <h2 style="font-size:14px">${esc(a.headline)}</h2>
-              <p class="lead" style="color:var(--text);margin-top:5px">${esc(a.text)}</p>
-              ${a.day ? `<p class="lead" style="margin-top:5px">Day ${esc(a.day)}</p>` : ""}
+              <h2>${esc(a.headline)}</h2>
+              <p class="lead" style="color:var(--text);margin-top:8px">${esc(a.text)}</p>
+              ${a.day ? `<p class="lead" style="margin-top:8px">Day ${esc(a.day)}</p>` : ""}
             </div>`;
         }
       }
@@ -1003,10 +1077,10 @@
     return `
       <div class="section-title">Toggles</div>
       <div class="btn-grid">
-        <button type="button" class="g-btn ${s.masked ? "primary" : ""}" data-act="toggle_mask">Mask ${s.masked ? "ON" : "OFF"}</button>
-        <button type="button" class="g-btn ${s.speech_enabled ? "primary" : ""}" data-act="toggle_speech">Voice reuse ${s.speech_enabled ? "ON" : "OFF"}</button>
-        <button type="button" class="g-btn ${s.name_tags_enabled ? "primary" : ""}" data-act="toggle_name_tags">Name tags ${s.name_tags_enabled ? "ON" : "OFF"}</button>
-        <button type="button" class="g-btn ${s.debug_overlay ? "primary" : ""}" data-act="toggle_debug">F8 debug ${s.debug_overlay ? "ON" : "OFF"}</button>
+        ${toggleButton("toggle_mask", "Mask", !!s.masked)}
+        ${toggleButton("toggle_speech", "Voice reuse", !!s.speech_enabled)}
+        ${toggleButton("toggle_name_tags", "Name tags", !!s.name_tags_enabled)}
+        ${toggleButton("toggle_debug", "F8 debug panel", !!s.debug_overlay)}
       </div>
 
       <div class="section-title">Simulation · debug</div>
@@ -1224,6 +1298,7 @@
     for (const b of tabs.querySelectorAll("[data-tab]")) {
       b.setAttribute("aria-selected", b === btn ? "true" : "false");
     }
+    if (btn.scrollIntoView) btn.scrollIntoView({ block: "nearest", inline: "center" });
     setSubtitle(TAB_SUBTITLES[tab] || "Street memory");
     await loadTab(true);
   });

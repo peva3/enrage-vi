@@ -1,105 +1,194 @@
-# enRAGE VI (working title)
+<div align="center">
+  <img src="mod/phone_app/grudge/icon.png" width="96" alt="GRUDGE pink-eye icon">
+  <h1>enRAGE VI</h1>
+  <p><strong>Nemesis-style living-world mod for GTA VI story mode.</strong><br>
+  A GTA VI-native remake of the RDR2 <strong>enRAGE</strong> design.</p>
+  <p>
+    <img alt="Status: in-game POC" src="https://img.shields.io/badge/status-in--game%20POC-ec4899?style=flat-square">
+    <img alt="GTA VI 1.0.2.1" src="https://img.shields.io/badge/GTA%20VI-1.0.2.1-5865F2?style=flat-square">
+    <img alt="VISE 0.9.1" src="https://img.shields.io/badge/VISE-0.9.1-6366f1?style=flat-square">
+    <img alt="phone-kit 0.3.0" src="https://img.shields.io/badge/phone--kit-0.3.0-f59e0b?style=flat-square">
+    <img alt="Tests: 40 passing" src="https://img.shields.io/badge/tests-40%20passing-10b981?style=flat-square">
+  </p>
+  <p>
+    <a href="#overview">Overview</a> &middot;
+    <a href="#features">Features</a> &middot;
+    <a href="#grudge-phone-app">GRUDGE app</a> &middot;
+    <a href="#install">Install</a> &middot;
+    <a href="#testing">Testing</a> &middot;
+    <a href="#project-layout">Project layout</a> &middot;
+    <a href="#documentation">Docs</a> &middot;
+    <a href="#credits">Credits</a>
+  </p>
+</div>
 
-> A Nemesis-style living-world mod for GTA VI story mode — a GTA VI remake of the RDR2 **enRAGE** design. Private proof of concept.
-> Status: **Depth pass + GTA VI-native adaptation + ambient NPC voice reuse + GRUDGE in-game phone app (phone-kit Tier B) complete, 40/40 offline tests passing, deployed to VODKA/VISE for in-game manual testing.**
+---
 
-## What it is
+## Overview
 
-NPCs the player crosses become remembered individuals: generated name, one of seven tempers, traits, quirks, a trade, faith, family and a dated backstory. Player deeds (assault, robbery, vehicle theft, threats, killings, kindness) move per-NPC grudges through **Resentful -> Vengeful -> Murderous** tiers. Nemeses who survive return scarred and angrier; the dead pass their grudges to kin and friends and are honored by a **street memorial** the next day. Eight crews run full four-rank hierarchies with promotions, succession, **product/cash** economies, agendas, turf and crew wars. Interrogation, **burner messages**, recruits, **gang hideouts and operations**, a daily world tick, a chronicle and per-district local news round out the feature set. Everything runs on deterministic local rules and authored content.
+**enRAGE VI** remembers the people you cross. NPCs get names, tempers, traits, routines, crews and long memories; assaults, robberies, threats, killings and kindness move their grudges up through **Resentful -> Vengeful -> Murderous** tiers. Nemeses who survive come back scarred and angrier. The dead pass their grudges to kin and friends and get a **street memorial** the next day.
 
-> **GTA VI-native, not RDR2 copy-paste:** the RDR2 enRAGE mod is the behavioral blueprint. Camps become gang hideouts and operations; trains, wagons and horses are dropped; telegraphs become burner messages; funerals become street memorials; saloons/towns become district hotspots and street rep. See [docs/gap-analysis.md](docs/gap-analysis.md) §1 for the full RDR2 -> GTA VI adaptation map.
+The mod is built for **GTA VI story mode on build 1.0.2.1** on **VODKA + VISE**, with the **GRUDGE** in-game phone app as the primary interface and F4/F8 controls kept as fallback and debug tools. It is a private proof of concept; game files, runtime files and saves never live in this repository.
 
-## Feature summary (expanded build)
+> **GTA VI-native by design:** camps become gang hideouts and operations, trains/wagons/horses are dropped, telegraphs become burner messages, funerals become street memorials, and saloons/towns become district crews and street rep. See [docs/gap-analysis.md](docs/gap-analysis.md) for the full RDR2 -> GTA VI map.
 
-- **Identity + grudges + social propagation + crews/hierarchy/wars + interrogation + burner messages + recruits + encounters + local news/chronicle + daily simulation** in a pure Luau core (`mod/lib/evi_world.luau`).
-- **Gang hideouts & operations**: one crew hideout per home district with product, cash, guards and hit/seizure state. A hit operation takes product and cash from the hideout and crew once per day, angers the crew leader and makes the local news; crew war skirmishes can seize a hideout for the attacking crew (turf = owned hideouts). No camps, wagons or trains.
-- **Disguise, trauma log and routines**: world mask flag hides deeds unless a witness saw your face; Assault/Killing adds deterministic wounds (part, kind, severity) shown on name cards and in the trauma/X-ray panel; every record has deterministic morning/afternoon/night district routines surfaced by Locate.
-- **Minds, agendas, street memorials, crew wars and squads**: per-record `need`/`stress`/`goal` (stress moves with deeds, `need` interrogation question, name-card line); crew agendas (`expand`/`money`/`revenge`/`hold`) shape product/cash growth, strike chance and hideout seizure chance; a street memorial (candlelight vigil) is scheduled for the next day after every death; explicit crew war declarations + turf counts; ambush squads scale with hate (Vengeful +1 crew ally, Murderous +2) and are spawned, voiced and cleaned up by the runtime.
-- **GRUDGE in-game phone app (primary interface, Tier B)**: a single iFruit home-screen tile opens a real handset-rendered app built on **phone-kit 0.3.0** (WebView2 HTML/CSS/JS on the phone's render target, D-pad/A/B input, put-away/close integration). Tabs: **PULSE** (encounter/status, top nemeses, switches), **TARGETS** (dossiers, burner messages, interrogation, recruit), **CREWS** (8 crews, rosters, local hideout + hit), **WIRE** (local newspaper by district, chronicle, street memorial vigils), **ALLIES** (call/dismiss recruits), **LAB** (toggles + simulation/debug). Luau bridge `evi_phone.luau` queues phone-kit calls and answers them inside the script tick. Research and style tokens in [docs/phone-app-research.md](docs/phone-app-research.md).
-- **Runtime for GTA VI 1.0.2.1 on VODKA + VISE**: tracks nearest ped, adopts ambient peds on damage, applies Assault/Killing deeds, spawns ambush nemeses with VISE `npc_director` and orders `TASK_COMBAT_PED`, resolves killed/survived/escaped/player-died/aborted outcomes, gates encounters during story missions, detects day rollover from the game clock and persists the world per story save using chunked VISE save blobs (`EVIW2` schema 2 codec, <= 15 chunks + manifest; legacy `EVIW1` decode) with `vise.storage` fallback.
-- **Native interaction prompts (`prompt_helpers`)**: on the active nemesis, `INTERROGATE <NAME>` cycles leader/stash/plans/grudge/need questions; when the nemesis is weakened the prompt becomes `SPARE & RECRUIT <NAME>` and turns the fight into a recruit.
-- **In-world name tags (`debug_draw`)**: floating `Name - Tier` labels over the active nemesis and tracked adopted records, toggleable from the menu.
-- **Recruit companions ("roll with you")**: recruited nemeses can be called as followers via `npc_director` and joined to the player's ped group (`GET_PED_GROUP_INDEX` / `SET_PED_AS_GROUP_MEMBER` / config flag 222 / shared relationship group); companion-down detection, dismiss and cleanup.
-- **Existing NPC voice reuse (`evi_speech.luau`)**: plays GTA VI's own ambient voice contexts on the interacting ped through `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE` with the documented 0x48-byte request buffer — `taunt` for ambushes/interrogation/threats/survival, `insult` for assault victims, `thanks` for spare/recruit/kindness/peace, `greet_friendly` for companions; the game draws its own subtitle and our hint/overlay text still covers the line when a voice has no matching context. Toggle in the F4 menu. Local voice generation for conversational gaps is scoped in [docs/voice-acting.md](docs/voice-acting.md).
-- **HUD, hints and reader panels**: name card on encounter, overlay toasts, game hint box via `game_ui.hint`, F8 debug panel (records, top nemeses, mask, speech, recruits, companions, hideouts found, prompt state, latest chronicle), and an overlay reader panel for the local news, chronicle, full crew hierarchy, trauma/X-ray and routines.
-- **F4 VISE Menu -> Extensions & Custom Menus -> enRAGE VI**: 23 actions covering deed simulation, ambush, day tick, interrogate, messages, recruit, call/dismiss companions, gang hideout hit, mask toggle, voice reuse toggle, trauma/X-ray, locate, hierarchy/news/chronicle panels, name tags, debug and reset.
+### At a glance
 
-## Repository layout
+| | |
+| :--- | :--- |
+| **Game** | GTA VI Xbox Series build `1.0.2.1` (story mode) |
+| **Runtime** | VISE `0.9.1` (hot-reloadable Luau), VODKA `0.8.1` |
+| **Phone app** | **GRUDGE** on the real iFruit handset via phone-kit `0.3.0` + WebView2 |
+| **Fallback UI** | F8 debug panel, F4 VISE Menu page, native hint box, toasts |
+| **Persistence** | Per-save chunks in VISE save blobs (`EVIW2`, legacy `EVIW1` decode) |
+| **Verification** | 40 offline tests across 21 files; strict Luau validator clean |
 
-```
-enrage-vi/
-  README.md  SCOPE.md  PROJECT.md  TODO.md  THIRD_PARTY_NOTICES.md
-  docs/
-    architecture.md            implemented architecture and data model
-    manual-test-checklist.md   in-game VODKA/VISE test steps
-    voice-acting.md            existing NPC voice reuse findings + local voice generation scope
-    gap-analysis.md            RDR2 -> GTA VI adaptation map, subsystem status and GTA-native remaining gaps
-    phone-app-research.md      in-game iFruit phone app feasibility, integration options, feature/UI plan and style tokens
-    test-report.md             offline test + validation evidence
-    adr/                       ADR-0001 stack, ADR-0002 record-first identity
-  mod/
-    enrage_vi.luau             VISE entry script (wires runtime + HUD)
-    lib/
-      evi_data.luau            authored content and tuning
-      evi_rng.luau             deterministic Park-Miller RNG
-      evi_world.luau           pure domain core
-      evi_codec.luau           compact world codec (EVIW2, legacy EVIW1 decode)
-      evi_persist.luau         chunked per-save persistence
-      evi_presenter.luau       cards, toasts, newspapers, chronicle, debug text
-      evi_runtime.luau         VISE/VODKA/GTA VI adapter and hooks
-      evi_phone.luau           phone-kit GRUDGE snapshots, actions, call queue/poll bridge
-      evi_speech.luau          ambient speech contexts + 0x48-byte request builder
-      evi_json.luau            small JSON helper (tests/tools)
-    phone_app/grudge/          GRUDGE phone-kit app (app.json, index.html, original icon.png)
-    tests/                     21 test files, 40 tests (VISE Mod Test Kit)
-  scripts/
-    run-tests.ps1              run offline tests with the VISE Developer SDK
-    package.ps1                stage + zip dist/enrage-vi-poc.zip
-    install-phone-kit.ps1      download/verify/install phone-kit 0.3.0 into VODKA/VISE
-    install-to-vodka.ps1       copy mod scripts + GRUDGE app into a VISE-enabled VODKA folder
-  third_party/phone-kit/       phone-kit license/notice texts (dependency, not vendored code)
-```
+---
 
-## Already deployed on this machine (2026-12-19)
+## Features
 
-- VISE v0.9.1 installed into `C:\Games\GTA-VI\Vodka` (runner bundle, verified `HEALTHY` by `vise-manage.py doctor`).
-- **phone-kit 0.3.0** installed into `C:\Games\GTA-VI\Vodka` (`plugins\phone-kit.asi`, `plugins\PhoneKit\phone-kit-host.exe`, `scripts\phone_kit_runtime.luau`, `scripts\phone_kit\sdk\*`); WebView2 Runtime 158+ is present.
-- enRAGE VI scripts copied to `C:\Games\GTA-VI\Vodka\scripts\enrage_vi.luau` and `...\scripts\lib\evi_*.luau`, and the GRUDGE app to `...\scripts\phone_kit\apps\grudge\`.
-- Launch VODKA / GTA VI story mode, open the phone with **D-pad Up**, pick **GRUDGE**, or use F8/F4 fallbacks, then follow [docs/manual-test-checklist.md](docs/manual-test-checklist.md).
+- **Living world** — The city runs on a deterministic daily tick: crews grow product and cash, leaders pursue agendas, wars start, hideouts change hands, and local newspapers cover it all.
+- **Grudges that escalate** — Per-NPC hate, stress, needs and goals drive ambushes, interrogation answers, truces and pay-offs. Survival leaves scars; death leaves a memory.
+- **Crews, turf and hideouts** — Eight crews with four-rank hierarchies, promotions, succession, agendas, wars and turf. Every home district has a crew hideout with product, cash and guards; hit an operation once per day for loot and heat, or seize a hideout through war.
+- **Street justice and memory** — Kindness lowers hate; threats and violence raise it. When someone dies, a candlelight street memorial is scheduled for the next day and covered in the local paper.
+- **Recruits and allies** — Weaken a nemesis and spare them to turn them into a recruit; call them to roll with you as a companion with the same crew allies scaling as your hate tier.
+- **Voice and HUD** — Reuses GTA VI's ambient NPC speech contexts for taunts, threats, thanks and greetings, alongside encounter name cards, toasts, native hints, reader panels and in-world name tags. Local voice generation for conversational gaps is scoped in [docs/voice-acting.md](docs/voice-acting.md).
+- **GRUDGE phone app** — The main interface. A single iFruit home-screen tile opens a handset-rendered, single-column phone UI with large tiles and text, built for D-pad/Cross/Circle and keyboard navigation.
 
-## Run offline tests
+---
+
+## GRUDGE phone app
+
+The **GRUDGE** tile sits on the iFruit home screen next to the stock apps. Open it to manage your world from the phone in the player's hand. The UI is deliberately phone-first: one column, large focusable rows and big type, no multi-column dashboard grid.
+
+| Tab | What it covers |
+| :--- | :--- |
+| **Pulse** | Current threat or quiet-streets status, key counts, quick switches, top nemeses and latest street news |
+| **Targets** | Every living record, plus dossiers with traits, backstory, minds, scars, relations, ledger, routines, burner messages, interrogation and recruit |
+| **Crews** | Local hideout with product/cash/guards and the daily hit, hideout intel, crew cards, turf, wars and roster dossiers |
+| **Wire** | District newspaper with prev/next district, latest-first chronicle and street memorial vigils |
+| **Allies** | Recruits, call / roll with me, dismiss companions and dossier links |
+| **Lab** | Mask, voice reuse, name tags and F8 debug toggles, simulation buttons and app info |
+
+### Controls
+
+| Action | PS5 / Xbox controller | Keyboard |
+| :--- | :--- | :--- |
+| Move focus | **D-pad** | **Arrow keys** |
+| Select | **Cross / A** | **Enter** |
+| Back / close app | **Circle / B** | **Backspace** or **Esc** |
+| Force-close a stuck screen | Hold **Circle / B** for ~1.2 s | — |
+
+- **Mouse clicking is not forwarded** to phone apps; the stock iFruit is a focus/D-pad UI.
+- The bottom-left `enRAGE VI | F8 debug panel` hint has been removed from the game HUD. Press **F8** to toggle the debug panel; it is off by default.
+- Controller input on VODKA/VISE uses a local compatibility patch applied by `scripts/install-phone-kit.ps1` (`scripts/patch-phone-kit-input.ps1`), because VISE 0.9.1's `vise.input.pad_*` reports no pad for a PS5 DualSense on this setup. The patch reads the game's own control actions in both player and frontend control groups.
+
+---
+
+## Install
+
+### Requirements
+
+- **GTA VI** Xbox Series build `1.0.2.1`, story mode, running through **VODKA 0.8.1** (or another VISE-enabled runner).
+- **VISE 0.9.1** installed in the runner folder (`C:\Games\GTA-VI\Vodka` on this machine).
+- Windows 10/11 with the **Microsoft Edge WebView2 Runtime** (included with Windows 11).
+- Internet access once for `install-phone-kit.ps1`, which downloads phone-kit `0.3.0` from its official GitHub release and checks its SHA-256.
+
+### Steps
+
+1. Install VISE into your runner folder if you have not already. See the [VISE repository](https://github.com/letilav0/VISE) and [docs/manual-test-checklist.md](docs/manual-test-checklist.md).
+2. Install **phone-kit 0.3.0** and apply the local input patch:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-phone-kit.ps1 -Target C:\Games\GTA-VI\Vodka
+   ```
+
+   Close the game if the installer needs to replace `phone-kit.asi` or `phone-kit-host.exe`. Identical plugin/host files are skipped, so routine runtime updates are safe while the game is open.
+
+3. Deploy enRAGE VI and the GRUDGE app:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
+   ```
+
+4. Start **GTA VI** through VODKA, load your save, and open the phone with **D-pad Up**. Focus the **GRUDGE** tile and press **Cross / A**.
+
+### Build a release package
 
 ```powershell
-# from the repo root; point at the extracted VISE-Developer-SDK-0.9.1-windows-x64 folder
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<path to VISE-Developer-SDK>"
-# or directly:
-& "<sdk>\bin\vise-mod-test.exe" mod --lib "<sdk>\scripts\lib" --natives "<sdk>\profiles\natives.1.0.2.1.json" --plugin "<sdk>\bin\vise-luau.asi"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-Result: **40 passed, 0 failed (21 files)**. Static validation: `0 errors, 0 warnings`. Details in [docs/test-report.md](docs/test-report.md) and GTA VI-native gap status in [docs/gap-analysis.md](docs/gap-analysis.md).
+This writes `dist\enrage-vi-poc.zip` and `dist\enrage-vi-poc.zip.sha256` (both gitignored). The `.sha256` file is the source of truth for the current archive hash.
 
-## Package / install
+---
+
+## Testing
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1          # dist\enrage-vi-poc.zip + sha256
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-phone-kit.ps1 -Target C:\Games\GTA-VI\Vodka # once: phone-kit dependency
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1 # deploy mod scripts + GRUDGE app into C:\Games\GTA-VI\Vodka
+# offline VISE Mod Test Kit suite (expect: 40 passed, 0 failed across 21 files)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<path to extracted VISE Developer SDK>"
+
+# static Luau validation
+python <VISE-Repo>\scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check
 ```
 
-phone-kit is a third-party dependency (MIT OR Apache-2.0, dazacode/phone-kit 0.3.0); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `third_party/phone-kit/`.
+- **Offline tests:** 40 passed, 0 failed across 21 files (core world, encounters, depth, companions, prompts, voice, codec, phone model/runtime).
+- **Static validation:** 11 `.luau` files checked with 0 errors and 0 warnings.
+- **UI verification:** headless Edge checks at the handset's 345 x 603 CSS viewport with mock snapshots for every tab, dossier, wire mode and action click, plus phone-kit host preview frames.
+- **In-game checklist:** [docs/manual-test-checklist.md](docs/manual-test-checklist.md) (smoke tests M1-M4, GRUDGE P1-P9, core loop T1-T6). Phone tile/render-target swap and keyboard navigation have been observed live; controller and remaining checks are tracked there.
 
-## Documents
+Detailed evidence lives in [docs/test-report.md](docs/test-report.md).
 
-- [SCOPE.md](SCOPE.md) — guiding principle (remake enRAGE for GTA VI), implemented pillars, deferred list, decisions, acceptance status
-- [docs/architecture.md](docs/architecture.md) — module map, domain model, encounter state machine, persistence, runtime hooks
+---
+
+## Project layout
+
+| Path | Purpose |
+| :--- | :--- |
+| `mod/enrage_vi.luau` | VISE entry script: wires the runtime, overlay HUD, F8 panel and F4 menu |
+| `mod/lib/evi_*.luau` | Pure domain core, runtime adapter, phone bridge, persistence, voice and JSON helpers |
+| `mod/phone_app/grudge/` | GRUDGE phone-kit app (`app.json`, single-column `index.html`, original `icon.png`) |
+| `mod/tests/` | 21 offline test files (40 tests) |
+| `scripts/` | Installer, phone-kit input patch, VODKA deploy, package and test runner scripts |
+| `third_party/phone-kit/` | phone-kit license/notice texts (dependency, not vendored code) |
+| `docs/` | Architecture, manual test checklist, phone research, gap analysis, test report, voice scoping |
+
+---
+
+## Documentation
+
+- [SCOPE.md](SCOPE.md) — guiding principle, pillars, deferred list, decisions and acceptance status
+- [docs/architecture.md](docs/architecture.md) — module map, data model, encounter state machine, persistence and hooks
 - [docs/manual-test-checklist.md](docs/manual-test-checklist.md) — step-by-step in-game verification on VODKA + VISE
-- [docs/voice-acting.md](docs/voice-acting.md) — what NPC voice acting exists, how enRAGE VI reuses it, gaps and the scoped local voice-generation pipeline
-- [docs/gap-analysis.md](docs/gap-analysis.md) - RDR2 enRAGE -> GTA VI adaptation map, current gap by subsystem, what was closed in the depth pass, and GTA VI-native work that can still be done now
-- [docs/phone-app-research.md](docs/phone-app-research.md) - how the GRUDGE in-game iFruit phone app works (phone-kit Tier B + Luau bridge), community research, feature map, style tokens and current scope
-- [docs/test-report.md](docs/test-report.md) — offline test and static validation evidence
-- [TODO.md](TODO.md) — completed POC work and next slices
-- [PROJECT.md](PROJECT.md) — repository facts for agents
+- [docs/phone-app-research.md](docs/phone-app-research.md) — phone-kit Tier B research, GRUDGE design tokens, input patch and scope
+- [docs/gap-analysis.md](docs/gap-analysis.md) — RDR2 -> GTA VI adaptation map and remaining GTA-native gaps
+- [docs/voice-acting.md](docs/voice-acting.md) — ambient speech reuse and scoped local voice generation
+- [docs/test-report.md](docs/test-report.md) — offline tests, validator, host preview and UI verification evidence
+- [TODO.md](TODO.md) — completed work and next slices
+- [PROJECT.md](PROJECT.md) — repository facts and agent notes
 
-## Repository boundary
+---
 
-This repository contains mod source, tests, tooling and docs only. Game files, the VODKA runtime (`Vodka/` in the parent directory), Anchor instruction files and the project `research/` folder live outside this repository and are never committed here.
+## Troubleshooting
+
+| Symptom | What to check |
+| :--- | :--- |
+| GRUDGE tile is missing | Is phone-kit installed? Check `Vodka\vise.log` for `[evi] phone bridge: attached`, `[phone-kit] 0.3.0 loaded` and `app grudge on the home screen`; check `Vodka\phone_kit_host.log` if frames fail |
+| Phone app opens but controller does nothing | Check `Vodka\vise.log` for `[phone-kit] input mode: ...` and `[phone-kit] input ...` lines while pressing D-pad/Cross/Circle; re-run `install-phone-kit.ps1` so the v3 input patch is applied; keyboard arrows + Enter + Backspace work through phone-kit's keyboard bridge |
+| Phone screen feels stuck | Hold **Circle / B** for ~1.2 s to force-close, or use keyboard **Esc/Backspace**; putting the phone away also closes the app |
+| Bottom-left `enRAGE VI | F8 debug panel` text is gone | Intentional. Press **F8** to toggle the debug panel; **F4** opens the VISE fallback menu |
+| Save or runtime issue | Close the game before replacing plugin binaries; keep backups in the gitignored `save-backups` folder outside the repo |
+
+Logs: `Vodka\vise.log` (mod, phone-kit, Kerosene and save lines) and `Vodka\phone_kit_host.log` (WebView2 host).
+
+---
+
+## Credits
+
+- **phone-kit** by [dazacode](https://github.com/dazacode/phone-kit) (MIT OR Apache-2.0) — iFruit home tiles, handset render-target swap, WebView2 host and page SDK. Its `NOTICE.md` credits the render-target approach worked out by vise-trailer and Palmshift; phone-kit's implementation is its own.
+- **VISE** by [letilav0](https://github.com/letilav0/VISE) (MIT) — Luau runtime, native catalog, phone and save-blob APIs, UI hooks and offline Mod Test Kit.
+- **VODKA** — GTA VI runner used on this machine.
+- Third-party license and notice texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `third_party/phone-kit/`.
+
+This is a private, offline, single-player proof of concept. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Grand Theft Auto, GTA and iFruit are trademarks of their respective owners. This repository contains mod source, tests, scripts and docs only; no game files or runtime files are committed here.
