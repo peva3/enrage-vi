@@ -1,17 +1,23 @@
 # enRAGE VI (working title)
 
 > A Nemesis-style living-world mod for GTA VI story mode — a GTA VI remake of the RDR2 **enRAGE** design. Private proof of concept.
-> Status: **POC implemented, 22/22 offline tests passing, deployed to VODKA/VISE for in-game manual testing.**
+> Status: **Expanded build complete, 28/28 offline tests passing, deployed to VODKA/VISE for in-game manual testing.**
 
 ## What it is
 
 NPCs the player crosses become remembered individuals: generated name, one of seven tempers, traits, quirks, a trade, faith, family and a dated backstory. Player deeds (assault, robbery, threats, killings, kindness) move per-NPC grudges through **Resentful -> Vengeful -> Murderous** tiers. Nemeses who survive return scarred and angrier; the dead pass their grudges to kin and friends. Eight factions run full four-rank hierarchies with promotions, succession, supplies, treasuries and wars. Interrogation, telegrams, recruits, a daily world tick, a chronicle and per-district newspapers round out the enRAGE feature set. Everything runs on deterministic local rules and authored content.
 
-## POC feature summary
+## Feature summary (expanded build)
 
 - **Identity + grudges + social propagation + factions/hierarchy/wars + interrogation + telegraphs + recruits + encounters + newspapers/chronicle + daily simulation** in a pure Luau core (`mod/lib/evi_world.luau`).
-- **Runtime for GTA VI 1.0.2.1 on VODKA + VISE**: tracks nearest ped, adopts ambient peds on damage, applies Assault/Killing deeds, spawns ambush nemeses with VISE `npc_director` and orders `TASK_COMBAT_PED`, resolves killed/survived/escaped/player-died/aborted outcomes, gates encounters during story missions, detects day rollover from the game clock, and persists the world per story save using chunked VISE save blobs (`EVIW1` codec, <= 15 chunks + manifest) with `vise.storage` fallback.
-- **HUD + debug**: name card on encounter, toast notifications, **F8** debug panel (records, top nemeses, chronicle, active encounter), and a **F4 VISE Menu -> Extensions & Custom Menus -> enRAGE VI** page with actions to simulate deeds, trigger ambush, advance day, interrogate, telegraph, recruit, print chronicle/newspaper/factions, toggle debug, reset world.
+- **Camps / holdings**: one faction camp per home district with supplies, treasury, defenders and raid/capture state. Raids loot the camp and faction once per day, anger the faction leader and make the papers; war skirmishes can seize a camp for the attacking faction.
+- **Disguise, X-ray and routines**: world mask flag hides deeds unless a witness saw your face; Assault/Killing adds deterministic wounds (part, kind, severity) shown on name cards and in the X-ray panel; every record has deterministic morning/afternoon/night routines surfaced by Locate.
+- **Runtime for GTA VI 1.0.2.1 on VODKA + VISE**: tracks nearest ped, adopts ambient peds on damage, applies Assault/Killing deeds, spawns ambush nemeses with VISE `npc_director` and orders `TASK_COMBAT_PED`, resolves killed/survived/escaped/player-died/aborted outcomes, gates encounters during story missions, detects day rollover from the game clock and persists the world per story save using chunked VISE save blobs (`EVIW1` codec, <= 15 chunks + manifest) with `vise.storage` fallback.
+- **Native interaction prompts (`prompt_helpers`)**: on the active nemesis, `INTERROGATE <NAME>` cycles leader/supplies/plans/grudge questions; when the nemesis is weakened the prompt becomes `SPARE & RECRUIT <NAME>` and turns the fight into a recruit.
+- **In-world name tags (`debug_draw`)**: floating `Name - Tier` labels over the active nemesis and tracked adopted records, toggleable from the menu.
+- **Recruit companions**: recruited nemeses can be called as followers via `npc_director` and joined to the player's ped group (`GET_PED_GROUP_INDEX` / `SET_PED_AS_GROUP_MEMBER` / config flag 222 / shared relationship group); companion-down detection, dismiss and cleanup.
+- **HUD, hints and reader panels**: name card on encounter, overlays toasts, game hint box via `game_ui.hint`, F8 debug panel (records, top nemeses, mask, recruits, companions, camps, prompt state, latest chronicle), and an overlay reader panel for the local newspaper, chronicle, full faction hierarchy, X-ray and routines.
+- **F4 VISE Menu -> Extensions & Custom Menus -> enRAGE VI**: 22 actions covering deed simulation, ambush, day tick, interrogate, telegraphs, recruit, call/dismiss companions, camp raid, mask toggle, X-ray, locate, hierarchy/newspaper/chronicle panels, name tags, debug and reset.
 
 ## Repository layout
 
@@ -34,7 +40,7 @@ enrage-vi/
       evi_presenter.luau       cards, toasts, newspapers, chronicle, debug text
       evi_runtime.luau         VISE/VODKA/GTA VI adapter and hooks
       evi_json.luau            small JSON helper (tests/tools)
-    tests/                     9 test files, 22 tests (VISE Mod Test Kit)
+    tests/                     13 test files, 28 tests (VISE Mod Test Kit)
   scripts/
     run-tests.ps1              run offline tests with the VISE Developer SDK
     package.ps1                stage + zip dist/enrage-vi-poc.zip
@@ -56,7 +62,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseS
 & "<sdk>\bin\vise-mod-test.exe" mod --lib "<sdk>\scripts\lib" --natives "<sdk>\profiles\natives.1.0.2.1.json" --plugin "<sdk>\bin\vise-luau.asi"
 ```
 
-Result: **22 passed, 0 failed (9 files)**. Static validation: `0 errors, 0 warnings`. Details in [docs/test-report.md](docs/test-report.md).
+Result: **28 passed, 0 failed (13 files)**. Static validation: `0 errors, 0 warnings`. Details in [docs/test-report.md](docs/test-report.md).
 
 ## Package / install
 

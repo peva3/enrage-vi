@@ -284,6 +284,7 @@ local function new_record(world: any, rng: any, opts: any?): any
         last_deed_day = 0,
         deeds = {},
         relations = {},
+        wounds = {},
         truce_until_day = 0,
         paid_off = false,
         recruited_day = 0,
@@ -353,6 +354,9 @@ function World.new(opts: any?): any
         active_encounter = nil,
         cooldowns = {},
         recruits = {},
+        masked = false,
+        camps = {},
+        camp_order = {},
         stats = {
             records_created = 0,
             deeds_applied = 0,
@@ -413,6 +417,22 @@ function World.new(opts: any?): any
         if underboss ~= nil and captain ~= nil then
             World.add_relation(world, underboss, captain, "friend", round2(0.5 + Rng.float(rng) * 0.35))
         end
+    end
+    -- One faction camp / holding per faction, located in its home district.
+    for _, f in ipairs(Data.FACTIONS) do
+        local camp_id = "camp_" .. f.id
+        world.camps[camp_id] = {
+            id = camp_id,
+            name = Data.camp_name(f.home, f.name),
+            faction_id = f.id,
+            district_id = f.home,
+            supplies = Rng.int(rng, 25, 45),
+            treasury = Rng.int(rng, 100, 250),
+            defenders = Rng.int(rng, 2, 4),
+            discovered = false,
+            last_raid_day = 0,
+        }
+        world.camp_order[#world.camp_order + 1] = camp_id
     end
     world.rng_state = rng.state
     World.publish_newspapers(world, day, rng)
@@ -543,11 +563,202 @@ local function scale_amount(base: number, temper_id: string, scale: number): num
     return -math.floor(-raw + 0.5)
 end
 
+-- ---------------------------------------------------------------------------
+-- Wounds / X-ray, routines, disguise, camps
+-- ---------------------------------------------------------------------------
+
+local function id_hash(id: string): number
+    local h = 17
+    for i = 1, #id do
+        h = (h * 31 + string.byte(id, i)) % 1000003
+    end
+    return h
+end
+
+function World.add_wound(world: any, record_id: string, cause: string?, day: number?): any?
+    local rec = world.records[record_id]
+    if rec == nil or rec.status ~= "alive" then
+        return nil
+    end
+    local d = day or world.day
+    local n = #rec.wounds + 1
+    local seed = id_hash(rec.id) + n * 17 + d * 7
+    local part = Data.WOUND_PARTS[(seed + rec.rank * 3) % #Data.WOUND_PARTS + 1]
+    local kind = Data.WOUND_KINDS[(seed + n) % #Data.WOUND_KINDS + 1]
+    local severity = if rec.hate >= Data.TIER_MURDEROUS
+        then "critical"
+        elseif rec.hate >= Data.TIER_VENGEFUL then "deep"
+        else "graze"
+    local wound = {
+        part = part,
+        kind = kind,
+        severity = severity,
+        day = d,
+        cause = cause or "assault",
+    }
+    rec.wounds[#rec.wounds + 1] = wound
+    while #rec.wounds > Data.MAX_WOUNDS do
+        table.remove(rec.wounds, 1)
+    end
+    return wound
+end
+
+function World.wound_summary(record: any): string
+    local wounds = record.wounds or {}
+    if #wounds == 0 then
+        return "no wounds on record"
+    end
+    local parts: { string } = {}
+    local start = math.max(1, #wounds - 2)
+    for i = start, #wounds do
+        local w = wounds[i]
+        parts[#parts + 1] = string.format("%s %s (%s)", w.severity, w.kind, w.part)
+    end
+    return table.concat(parts, "; ")
+end
+
+-- Deterministic daily routine: where a record can be found at a given hour.
+function World.routine_for(record: any, hour: number?): any
+    local h = hour or 12
+    local period_idx = if h < 12 then 1 elseif h < 18 then 2 else 3
+    local period = Data.ROUTINE_PERIODS[period_idx]
+    local seed = id_hash(record.id) + period_idx * 97
+    local spot = Data.ROUTINE_SPOTS[(seed) % #Data.ROUTINE_SPOTS + 1]
+    local act = Data.ROUTINE_ACTS[(seed + record.rank * 5) % #Data.ROUTINE_ACTS + 1]
+    local district = Data.district(record.district_id)
+    return {
+        period = period,
+        spot = spot,
+        activity = act,
+        district_id = district.id,
+        district_name = district.name,
+        text = string.format("%s at %s in %s", act, spot, district.name),
+    }
+end
+
+function World.get_camp(world: any, camp_id: string?): any?
+    if camp_id == nil then
+        return nil
+    end
+    return world.camps[camp_id]
+end
+
+function World.camp_for_faction(world: any, faction_id: string): any?
+    for _, camp_id in ipairs(world.camp_order or {}) do
+        local camp = world.camps[camp_id]
+        if camp ~= nil and camp.faction_id == faction_id then
+            return camp
+        end
+    end
+    return nil
+end
+
+function World.camp_for_district(world: any, district_id: string): any?
+    for _, camp_id in ipairs(world.camp_order or {}) do
+        local camp = world.camps[camp_id]
+        if camp ~= nil and camp.district_id == district_id then
+            return camp
+        end
+    end
+    return nil
+end
+
+function World.reveal_camp(world: any, camp_id: string, day: number?): any?
+    local camp = world.camps[camp_id]
+    if camp == nil then
+        return nil
+    end
+    if not camp.discovered then
+        camp.discovered = true
+        local d = day or world.day
+        World.add_chronicle(world, "camp", string.format("You found %s, held by the %s in %s.", camp.name, Data.faction(camp.faction_id).name, Data.district(camp.district_id).name), d)
+    end
+    return camp
+end
+
+function World.raid_camp(world: any, camp_id: string, day: number?): (any?, string?)
+    local camp = world.camps[camp_id]
+    if camp == nil then
+        return nil, "camp_not_found"
+    end
+    local d = day or world.day
+    if camp.last_raid_day == d then
+        return nil, "already_raided_today"
+    end
+    camp.discovered = true
+    camp.last_raid_day = d
+    local loot_supplies = math.min(camp.supplies, Data.LOOT_SUPPLY_CAP, math.floor(camp.supplies * Data.CAMP_LOOT_FRACTION))
+    local loot_treasury = math.min(camp.treasury, Data.LOOT_TREASURY_CAP, math.floor(camp.treasury * Data.CAMP_LOOT_FRACTION))
+    camp.supplies = math.max(0, camp.supplies - loot_supplies)
+    camp.treasury = math.max(0, camp.treasury - loot_treasury)
+    local faction = world.factions[camp.faction_id]
+    if faction ~= nil then
+        faction.supplies = math.max(0, faction.supplies - loot_supplies)
+        faction.treasury = math.max(0, faction.treasury - loot_treasury)
+    end
+    local leader = World.faction_leader(world, camp.faction_id)
+    local deed_event: any = nil
+    if leader ~= nil then
+        deed_event = World.apply_deed(world, { kind = "robbery", target_id = leader.id, day = d, scale = 1.5, note = "camp raid" })
+    end
+    local fname = Data.faction(camp.faction_id).name
+    local dname = Data.district(camp.district_id).name
+    World.add_chronicle(world, "raid", string.format("You raided %s in %s: %d supplies and $%d taken from the %s.", camp.name, dname, loot_supplies, loot_treasury, fname), d)
+    World.add_news(world, camp.district_id, string.format("Break-in at %s", camp.name), string.format("Thieves cleaned out %d crates and about $%d from the %s's %s compound in %s. No arrests have been made.", loot_supplies, loot_treasury, fname, Data.camp_name(camp.district_id, fname), dname), d)
+    return {
+        type = "camp_raid",
+        camp_id = camp.id,
+        camp_name = camp.name,
+        faction_id = camp.faction_id,
+        district_id = camp.district_id,
+        loot_supplies = loot_supplies,
+        loot_treasury = loot_treasury,
+        record_id = if leader ~= nil then leader.id else nil,
+        record_name = if leader ~= nil then leader.name else nil,
+        deed = deed_event,
+    }, nil
+end
+
+function World.capture_camp(world: any, camp_id: string, new_faction_id: string, day: number?): any?
+    local camp = world.camps[camp_id]
+    if camp == nil or world.factions[new_faction_id] == nil then
+        return nil
+    end
+    local old_faction_id = camp.faction_id
+    if old_faction_id == new_faction_id then
+        return nil
+    end
+    local d = day or world.day
+    camp.faction_id = new_faction_id
+    camp.discovered = false
+    local old_name = Data.faction(old_faction_id).name
+    local new_name = Data.faction(new_faction_id).name
+    local dname = Data.district(camp.district_id).name
+    World.add_chronicle(world, "war", string.format("The %s seized %s in %s from the %s.", new_name, camp.name, dname, old_name), d)
+    World.add_news(world, camp.district_id, string.format("%s seizes %s", new_name, camp.name), string.format("The %s have taken control of %s in %s from the %s after a violent power struggle.", new_name, camp.name, dname, old_name), d)
+    return {
+        type = "camp_captured",
+        camp_id = camp.id,
+        camp_name = camp.name,
+        from_faction_id = old_faction_id,
+        to_faction_id = new_faction_id,
+        district_id = camp.district_id,
+    }
+end
+
+function World.set_masked(world: any, masked: boolean)
+    world.masked = masked == true
+end
+
 local function apply_hate_only(world: any, deed: any): any?
     if deed == nil or deed.kind == nil or deed.target_id == nil then
         return nil
     end
     if deed.witness == false then
+        return nil
+    end
+    -- A mask hides the player's face unless a witness saw it anyway (unmasked=true).
+    if (deed.masked == true or world.masked == true) and deed.unmasked ~= true then
         return nil
     end
     local def = Data.deed(deed.kind)
@@ -568,6 +779,9 @@ local function apply_hate_only(world: any, deed: any): any?
     world.stats.deeds_applied += 1
     if def.hate < 0 then
         world.stats.kindesses += 1
+    end
+    if (deed.kind == "assault" or deed.kind == "killing") and def.hate > 0 then
+        World.add_wound(world, rec.id, deed.kind, day)
     end
     if deed.note ~= nil then
         local last = rec.deeds[#rec.deeds]
@@ -838,10 +1052,12 @@ function World.recruit_record(world: any, target_id: string, day: number?): (any
     if rec == nil or rec.status ~= "alive" then
         return nil, "target_unavailable"
     end
-    if world.active_encounter ~= nil and world.active_encounter.record_id == target_id then
-        return nil, "in_encounter"
-    end
     local d = day or world.day
+    if world.active_encounter ~= nil and world.active_encounter.record_id == target_id then
+        world.active_encounter = nil
+        world.cooldowns[target_id] = d + 2
+        world.stats.encounters_resolved += 1
+    end
     remove_from_roster(world, rec.faction_id, target_id)
     rec.status = "recruited"
     rec.recruited_day = d
@@ -1073,7 +1289,7 @@ function World.advance_day(world: any, target_day: number?): { any }
         end
     end
 
-    -- 2. Faction economy and wars.
+    -- 2. Faction economy, camps and wars.
     for i = 1, #world.faction_order do
         local fid = world.faction_order[i]
         local f = world.factions[fid]
@@ -1106,6 +1322,13 @@ function World.advance_day(world: any, target_day: number?): { any }
                         World.add_chronicle(world, "war", string.format("Skirmish: the %s hit the %s. %s was killed.", Data.faction(aggressor_id).name, Data.faction(defender_id).name, victim_name), day, victim_id)
                         World.add_news(world, victim_district, string.format("Gang war claims %s", victim_name), string.format("A skirmish between the %s and the %s left %s dead in %s.", Data.faction(aggressor_id).name, Data.faction(defender_id).name, victim_name, Data.district(victim_district).name), day)
                         events[#events + 1] = { type = "war_skirmish", aggressor = aggressor_id, defender = defender_id, record_id = victim_id, record_name = victim_name, death = death }
+                        local defender_camp = World.camp_for_faction(world, defender_id)
+                        if defender_camp ~= nil and Rng.chance(rng, 0.25) then
+                            local captured = World.capture_camp(world, defender_camp.id, aggressor_id, day)
+                            if captured ~= nil then
+                                events[#events + 1] = captured
+                            end
+                        end
                     end
                 else
                     World.set_faction_relation(world, fid, oid, math.min(0, rel + 1))
@@ -1115,6 +1338,14 @@ function World.advance_day(world: any, target_day: number?): { any }
             elseif rel > 0 and Rng.chance(rng, 0.25) then
                 World.set_faction_relation(world, fid, oid, rel - 1)
             end
+        end
+    end
+
+    for _, camp_id in ipairs(world.camp_order or {}) do
+        local camp = world.camps[camp_id]
+        if camp ~= nil then
+            camp.supplies = clamp(camp.supplies + Rng.int(rng, 0, 2), 0, 150)
+            camp.treasury = clamp(camp.treasury + Rng.int(rng, 5, 20), 0, 3000)
         end
     end
 

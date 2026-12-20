@@ -1,72 +1,88 @@
 # Manual In-Game Test Checklist (VODKA + VISE)
 
-> The offline test suite and static validator already pass (see `docs/test-report.md`).
-> This checklist is for the manual run inside GTA VI on VODKA. Nothing here has been run in-game yet by the agent.
+> Offline suite: **28/28 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
 
 ## Current deployment state (local machine, 2026-12-19)
 
-- **VISE v0.9.1** installed into `C:\Games\GTA-VI\Vodka` with `vise-manage.py install` (runner bundle `VISE-Runner-Bundle-0.9.1-windows-x64.zip`). `vise-manage.py doctor` reports `HEALTHY (23 ok, 0 warnings, 0 errors)`.
-- **enRAGE VI POC** deployed to:
-  - `C:\Games\GTA-VI\Vodka\scripts\enrage_vi.luau` (enabled)
+- **VISE v0.9.1** installed into `C:\Games\GTA-VI\Vodka` (`vise-manage.py doctor` → `HEALTHY (23 ok, 0 warnings, 0 errors)`).
+- **enRAGE VI expanded build** deployed to:
+  - `C:\Games\GTA-VI\Vodka\scripts\enrage_vi.luau`
   - `C:\Games\GTA-VI\Vodka\scripts\lib\evi_*.luau` (8 modules)
-- `vise-manage.py scripts list --target C:\Games\GTA-VI\Vodka` shows `[ENABLED] enrage_vi.luau`.
+- `vise-manage.py scripts list --target C:\Games\GTA-VI\Vodka` → `[ENABLED] enrage_vi.luau`.
+- Re-deploy any time from the repo: `scripts\install-to-vodka.ps1`.
 
 ## Before launching
 
-1. **Back up your save** (copy the save folder/files to a safe place). Story mode only.
-2. (Optional) If you want to install on another VODKA folder:
-   ```powershell
-   # from the enrage-vi repo root
-   scripts\install-to-vodka.ps1 -Target "C:\Games\GTA-VI\Vodka"
-   ```
-3. Launch GTA VI through VODKA normally (launcher **Play**, or `vodka.exe run ... --execute --console series-s`).
-4. Wait until you are in free roam story mode (not in a mission, not in the pause menu).
+1. **Back up your save.**
+2. Launch GTA VI through VODKA normally; wait until you are in story-mode free roam (not a mission, not paused).
+3. Open `C:\Games\GTA-VI\Vodka\vise.log` if you want to watch `[evi]` log lines live.
 
 ## Smoke test
 
 | # | Action | Expected |
 | --- | --- | --- |
-| M1 | Look at the game; press **F8** | Dark debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Alive 32`, top nemeses list (32 faction members from 8 gangs, hate 0), footer hint at bottom-left |
+| M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Recruits: 0 | Companions: 0 | Camps found: 0/8`, top nemeses list, latest chronicle, footer hint |
 | M2 | Press **F8** again | Debug panel hides |
-| M3 | Open **VISE Menu (F4)** -> **Extensions & Custom Menus** -> **enRAGE VI** | A page titled enRAGE VI with actions: Simulate assault, Simulate killing, Show kindness, Trigger ambush now, Advance world day, Interrogate, Send peace telegram, Send threatening telegram, Recruit, Print chronicle/newspaper/factions, Toggle debug overlay, Reset world |
-| M4 | Check `C:\Games\GTA-VI\Vodka\vise.log` | Lines starting with `[evi]` such as `new world created: day 1, 32 records` and `district: ...` appear; no `Luau ... failed` errors from `enrage_vi.luau` |
+| M3 | **F4 -> Extensions & Custom Menus -> enRAGE VI** | Page with 22 actions: Simulate assault/killing/kindness, Trigger ambush now, Advance world day, Interrogate, Send peace/threatening telegram, Recruit, Call a recruit, Dismiss companions, Raid local faction camp, Toggle mask, Print/Show X-ray wounds, Locate top nemesis, Show faction hierarchy panel, Print chronicle/newspaper/factions, Toggle in-world name tags, Toggle debug overlay, Reset world |
+| M4 | Check `vise.log` | `[evi] new world created: day 1, 32 records`, `district: ...`, no `Luau ... failed` from `enrage_vi.luau` |
 
 ## Core loop tests
 
 | # | Action | Expected |
 | --- | --- | --- |
-| T1 | Stand near any ambient ped and hit/shoot them once (non-lethally if possible) | After up to ~0.5 s: toast top-right `Assaulted <Name>: hate +...`, a name card appears top-center with generated name, temper, rank/faction, two traits, quirk, district, trade, hate and tier (Calm -> Resentful only if hate reaches 25) |
-| T2 | Open F8 panel | `Records 33`, `Nemeses 1` (if hate >= 25; otherwise records count increased), top nemeses list shows the adopted ped with name/hate; log has `adopted ambient ped as ...` and `game deed assault -> ...` |
-| T3 | Finish the ped (kill them) | Toast `Killed <Name>` / `<Name> is dead.`; F8 records/deaths increments; chronicle shows death; if the ped had a kin/friend relation, that relation's hate increases (inspect top list/log or use debug) |
-| T4 | Save the game, quit to desktop, relaunch, load the same save | F8 panel shows the same day and record count; the adopted record is still present with the same name/status (loaded world log line in `vise.log`). If story-save blobs are unavailable, it falls back to `vise.storage` and logs it |
-| T5 | In VISE Menu -> enRAGE VI, click **Advance world day** | Toast `Day N+1. The city moves on.`; F8 day increments; possible war/promotion toasts; factions with relations <= -60 may skirmish and fill vacancies; `Show newspaper` logs `NEWS The <District Paper>...` edition for the current district |
-| T6 | Click **Trigger ambush now** while in free roam (not in a mission) | Name card appears for the highest-hate record; toast `<Name> is coming for you in <district>.`; a ped spawns about 22 m behind you and is ordered to fight you (`TASK_COMBAT_PED`); F8 shows `ACTIVE ENCOUNTER: <name>` |
-| T7 | Kill the ambusher | Toast `You killed <Name>.`; encounter clears; record status dead and succession/promotions run; log `encounter resolved: killed` |
-| T8 | Trigger another ambush, then run/drive > 85 m away for a few seconds | Toast `<Name> escaped.`; record stays alive, hate rises, cooldown 2 days; encounter actor is cleaned up |
-| T9 | Trigger an ambush, then start a story mission (or use a mission save) | Encounter aborts (`<Name> slipped back into ...`); no new ambushes are selected while `vise.story.is_mission_active()` is true |
-| T10 | Click **Show kindness** then **Interrogate** / **Send peace telegram** / **Recruit** on the top nemesis | Notifications/log lines show hate changes, leader/supplies/plans/grudge text, truce (`truce_until_day`), or `recruited` status (removed from faction and ambush pool; `Recruits: N` in F8 panel) |
-| T11 | Click **Print chronicle to log**, **Print local newspaper to log**, **Print faction status to log** | `vise.log` gets `CHRONICLE [Dn] ...`, `NEWS THE <PAPER> - Day n ...`, `FACTION <name> | leader ... | supplies ... | $...` |
-| T12 | Click **Reset world** | Toasts `enRAGE VI world reset.`; F8 shows Day 1, Records 32, 0 nemeses |
+| T1 | Hit/shoot any ambient ped once | Toast `Assaulted <Name>: hate +...`, game hint box + top-center name card with name, temper, rank/faction, traits, quirk, district, trade, hate, temper text, `Routine (morning/afternoon/night): ...`; once hate reaches 25 a `Resentful` tier line appears |
+| T2 | Press F8 | Records count increased, top nemeses shows the adopted ped; log `adopted ambient ped as ...`, `game deed assault -> ...`, `prompt:` maybe; **in-world floating name tag** appears above the tracked ped (`<Name> (Calm/Resentful)`) |
+| T3 | Finish the ped | Toast/hint `Killed <Name>`; X-ray wound recorded (`show_xray` logs `XRAY <Name>: ...`, reader panel opens); death chronicle/news; kin/friend relation hate rises and may fill vacancy via promotion |
+| T4 | Save, quit, relaunch, load same save | F8 shows same day/records; adopted record persists; log `loaded world: ...` |
+| T5 | Click **Advance world day** | Toast/hint `Day N+1...`; F8 day increments; possible war/promotion/camp-captured toasts; camp supplies/treasury grow; newspapers republished |
+| T6 | Click **Show local newspaper** (Print local newspaper) | Overlay reader panel opens bottom-left with `THE <DISTRICT PAPER> - DAY N` and article headlines/bodies; log gets `NEWS ...` |
+| T7 | Click **Show faction hierarchy panel** | Overlay panel lists 8 factions, supplies/treasury/WAR status, every `[Leader]/[Underboss]/[Captain]/[Soldier]` with temper, hate and tier |
+| T8 | Click **Print chronicle to log** | Overlay panel `CHRONICLE` with `[Dn] ...` entries and log lines |
 
-## Known limitations to expect in this POC
+## Encounter, prompts and companions
 
-- Ambient adoption uses the nearest ped within 35 m and compares its health poll-to-poll (0.5 s poll); a one-shot kill still applies Assault then Killing on consecutive polls. Multiple nearby witnesses are not tracked individually yet.
-- The runtime uses `a_m_y_skater_01` (VISE-verified model hash) only as a fallback when an adopted ped has no model hash; adopted peds store the model hash returned by `ENTITY::GET_ENTITY_MODEL` and `NpcDirector` spawns from that hash. If the model cannot be streamed, the encounter aborts cleanly and is logged.
-- Recruits are records only; they do not yet follow you as AI companions. Interrogation/telegraphs/newspapers are driven from the debug menu and logs, not yet native prompts/phone UI.
-- Faction roster targets are 1 Leader, 1 Underboss, 1 Captain, 1 Soldier per faction (32 seeded records) plus up to 16 adopted ambient records (max 48). Daily war simulation can kill and replace members.
-- Story-save blobs use up to 15 chunks of 3500 bytes plus 1 manifest under names `enRAGE VI` and `enRAGE VI 1..N`; if the game UI bridge is unavailable the mod falls back to `vise.storage`.
-- F8 is assumed free (VODKA's own defaults are F5-F7 and F9-F11). If it conflicts, change `pressed_debug` in `mod/lib/evi_runtime.luau` or use the VISE menu action.
+| # | Action | Expected |
+| --- | --- | --- |
+| E1 | Click **Trigger ambush now** in free roam | Name card + toast + hint `<Name> is coming for you in <district>.`; a ped spawns ~22 m behind you and attacks (`TASK_COMBAT_PED`); F8 shows `ACTIVE ENCOUNTER`; floating name tag above the nemesis |
+| E2 | Walk within ~8 m of the active nemesis while it is still healthy | A native world prompt appears on the nemesis: `INTERROGATE <NAME>`; F8 shows `Prompt: INTERROGATE ...` |
+| E3 | Press the interact prompt repeatedly | Each press cycles questions: leader -> supplies -> plans -> grudge; toast/hint/log show the answer (`INTERROGATION <name> [question]: ...`); prompt stays |
+| E4 | Damage the nemesis until its health is <= 60 (weakened) | Prompt switches to `SPARE & RECRUIT <NAME>`; pressing it turns the nemesis (`<Name> rides with you now.`), clears the encounter, stops the fight, adds to recruits (`Recruits: 1` in F8) |
+| E5 | Click **Call a recruit** | A follower ped spawns beside you, joins your ped group and follows (`companions` count 1 in F8, toast `<Name> joins you.`, hint `RECRUIT`); log `companion spawned: ...` |
+| E6 | Let the companion take damage/die or dismiss via **Dismiss companions** | On death: toast `<Name> went down.` and companion removed; dismiss: toast `Companions dismissed.` and follower deleted; F8 `Companions: 0` |
+| E7 | Trigger another ambush and kill the nemesis | Toast/hint `You killed <Name>.`; record dead, succession runs, actor cleaned up; log `encounter resolved: killed` |
+| E8 | Trigger ambush, run/drive > 85 m away for a few seconds | Toast/hint `<Name> escaped.`; record alive, hate rises, cooldown 2 days |
+| E9 | Trigger ambush, then start a story mission | Encounter aborts (`<Name> slipped back into ...`), no new ambushes while `vise.story.is_mission_active()` is true |
+
+## Camps, mask, X-ray, routine, telegraphs
+
+| # | Action | Expected |
+| --- | --- | --- |
+| C1 | In a district with a faction camp (e.g. spawn in Vice Beach), click **Raid local faction camp** | Toast/hint `Raided <camp>: +N supplies, +$M.`; log `RAID ...`; camp and faction supplies/treasury drop; leader gets a robbery grudge; news headline `Break-in at ...`; second raid same day fails (`already_raided_today`) |
+| C2 | Click **Toggle mask** | Toast `Mask on...`; F8 `Mask: ON`; hitting a ped produces no grudge / `Masked: no witness saw your face.` (use debug Simulate assault); toggle again to restore |
+| C3 | Click **Print X-ray wounds** | Panel `X-RAY - <NAME>` and log `XRAY ...` with wound part/kind/severity, scars, routine, hate; `Simulate killing` should add wounds first |
+| C4 | Click **Locate top nemesis** | Panel `ROUTINE - <NAME>` with Now/Morning/Afternoon/Night lines and log `ROUTINE ...`; name cards also show a routine line for the current game hour |
+| C5 | Use **Interrogate**, **Send peace telegram**, **Send threatening telegram**, **Recruit** | Notifications/log/hints show answers, truce/hate changes, or recruit status; telegraph peace caps hate below 25 and sets truce |
+| C6 | Click **Toggle in-world name tags** | Floating labels stop; toggle again to restore |
+| C7 | Click **Reset world** | F8 Day 1, Records 32, 0 nemeses, companions/encounters cleared |
+
+## Known limitations to expect in this build
+
+- Ambient adoption uses the nearest ped within 35 m and compares health poll-to-poll (0.5 s). A one-shot kill applies Assault then Killing on consecutive polls. Only one witness (the nearest ped) is tracked.
+- Prompts appear only on the active encounter nemesis within ~8 m; interrogation/telegraph/recruit for non-encounter records are still debug-menu actions.
+- Companion follow relies on `PED::GET_PED_GROUP_INDEX` / `SET_PED_AS_GROUP_MEMBER` + config flag 222 and relationship group sharing from `vise_helpers` (corroborated in VISE RE docs; in-game confirmation pending). Companions do not yet enter vehicles or go home; dismiss deletes them.
+- Camp coordinates/ownership are core data; raid uses the current district's camp from your position mapping (district centers are approximate authored coordinates). No map blips for camps yet.
+- X-ray wounds are deterministic records/panel text, not a rendered bullet-camera view.
+- Name tags use `debug_draw` world labels; they need the VISE overlay (`enable_overlay = true`).
+- Story-save blobs use up to 15 chunks of 3500 bytes + manifest under names `enRAGE VI` and `enRAGE VI 1..N`; falls back to `vise.storage`.
+- F8 is assumed free (VODKA defaults F5-F7, F9-F11). If it conflicts, change `pressed_debug` in `mod/lib/evi_runtime.luau` or use the VISE menu.
 
 ## Offline verification (already passing)
 
 ```powershell
-# Run the 22 offline tests (fake game, real Luau plugin) using the VISE Developer SDK
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<extracted VISE-Developer-SDK-0.9.1-windows-x64>"
-
-# Strict static validation against the 1.0.2.1 native catalog
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<extracted VISE-Developer-SDK>"
 python <vise-src>\scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check
 ```
 
 ## Reporting a problem
 
-Collect `C:\Games\GTA-VI\Vodka\vise.log` lines containing `[evi]` or `Luau`, note the day/record count from F8, and describe the last debug action you clicked.
+Collect `C:\Games\GTA-VI\Vodka\vise.log` lines containing `[evi]` or `Luau`, note the F8 summary (day/records/mask/companions/prompt), and describe the last menu action or prompt you used.

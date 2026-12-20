@@ -95,7 +95,7 @@ function Codec.encode(world: any): string
         lines[#lines + 1] = table.concat(parts, "|")
     end
 
-    add("META", world.schema_version or 1, world.rng_state or 1, world.day or 1, world.next_id or 1)
+    add("META", world.schema_version or 1, world.rng_state or 1, world.day or 1, world.next_id or 1, bool_num(world.masked))
     for _, key in ipairs(Codec.STAT_KEYS) do
         add("STAT", key, (world.stats or {})[key] or 0)
     end
@@ -119,6 +119,13 @@ function Codec.encode(world: any): string
             if rel ~= 0 then
                 add("FR", a, b, rel)
             end
+        end
+    end
+
+    for _, camp_id in ipairs(world.camp_order or {}) do
+        local c = (world.camps or {})[camp_id]
+        if c ~= nil then
+            add("CAMP", c.id or camp_id, c.name or "", c.faction_id or "", c.district_id or "", c.supplies or 0, c.treasury or 0, c.defenders or 0, bool_num(c.discovered), c.last_raid_day or 0)
         end
     end
 
@@ -167,6 +174,9 @@ function Codec.encode(world: any): string
             end
             for _, rel in ipairs(rels) do
                 add("REL", r.id, rel.id or "", rel.kind or "friend", rel.strength or 0)
+            end
+            for _, w in ipairs(r.wounds or {}) do
+                add("WOUND", r.id, w.part or "", w.severity or "", w.kind or "", w.day or 0, w.cause or "")
             end
         end
     end
@@ -233,6 +243,9 @@ function Codec.decode(text: string): (any?, string?)
         active_encounter = nil,
         cooldowns = {},
         recruits = {},
+        masked = false,
+        camps = {},
+        camp_order = {},
         stats = {},
     }
     for _, key in ipairs(Codec.STAT_KEYS) do
@@ -248,8 +261,23 @@ function Codec.decode(text: string): (any?, string?)
                 world.rng_state = num(p[3])
                 world.day = num(p[4])
                 world.next_id = num(p[5])
+                world.masked = p[6] == "1"
             elseif tag == "STAT" then
                 world.stats[p[2]] = num(p[3])
+            elseif tag == "CAMP" then
+                local camp: any = {
+                    id = unescape(p[2] or ""),
+                    name = unescape(p[3] or ""),
+                    faction_id = unescape(p[4] or ""),
+                    district_id = unescape(p[5] or ""),
+                    supplies = num(p[6]),
+                    treasury = num(p[7]),
+                    defenders = num(p[8]),
+                    discovered = p[9] == "1",
+                    last_raid_day = num(p[10]),
+                }
+                world.camps[camp.id] = camp
+                world.camp_order[#world.camp_order + 1] = camp.id
             elseif tag == "FAC" then
                 local faction: any = {
                     id = unescape(p[2] or ""),
@@ -310,6 +338,7 @@ function Codec.decode(text: string): (any?, string?)
                     interrogated = p[30] == "1",
                     deeds = {},
                     relations = {},
+                    wounds = {},
                 }
                 if (p[17] or "") ~= "" then
                     rec.scars = split(unescape(p[17]), "\31")
@@ -333,6 +362,17 @@ function Codec.decode(text: string): (any?, string?)
                         id = unescape(p[3] or ""),
                         kind = unescape(p[4] or "friend"),
                         strength = num(p[5]),
+                    }
+                end
+            elseif tag == "WOUND" then
+                local rec = world.records[p[2]]
+                if rec ~= nil then
+                    rec.wounds[#rec.wounds + 1] = {
+                        part = unescape(p[3] or ""),
+                        severity = unescape(p[4] or ""),
+                        kind = unescape(p[5] or ""),
+                        day = num(p[6]),
+                        cause = unescape(p[7] or ""),
                     }
                 end
             elseif tag == "CHR" then

@@ -1,10 +1,12 @@
-# Test Report — 2026-12-19
+# Test Report — 2026-12-19 (expanded build)
 
 ## Offline test suite (VISE Mod Test Kit, real Luau plugin + fake game)
 
 Command (from `C:\Games\GTA-VI\enrage-vi`):
 
 ```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<extracted VISE-Developer-SDK>"
+# or directly:
 & "$ViseSdkRoot\bin\vise-mod-test.exe" "C:\Games\GTA-VI\enrage-vi\mod" `
   --lib "$ViseSdkRoot\scripts\lib" `
   --natives "$ViseSdkRoot\profiles\natives.1.0.2.1.json" `
@@ -12,37 +14,39 @@ Command (from `C:\Games\GTA-VI\enrage-vi`):
   --json "$env:TEMP\evi-test-report.json"
 ```
 
-Result: **22 passed, 0 failed (9 files)**, duration ~1.0 s (`vise.mod_test_report.v1`).
+Result: **28 passed, 0 failed (13 files)**, duration ~1–2 s (`vise.mod_test_report.v1`).
 
 | File | Tests | Coverage |
 | --- | --- | --- |
 | `tests/core_identity.test.luau` | 4 | 8 factions × 4 ranks seeded (32 records), identity fields, temper hate multipliers, Resentful/Vengeful/Murderous escalation + cooling/kindness floor, non-witnessed deeds ignored |
-| `tests/core_social.test.luau` | 5 | Ambient adoption + relation ties + cap (16 ambient / 64 records), killing → succession/promotions/backfill, kin grudge inheritance, death chronicle/news, interrogation (leader/supplies/plans/grudge), telegrams (peace/threat/payoff), recruit/release |
-| `tests/core_encounters.test.luau` | 2 | Encounter eligibility/selection by district, mission flag, hate tier, truce, cooldown, one-active rule; outcomes killed/survived/escaped/player_died/aborted + scar on survival + succession on kill |
-| `tests/core_world.test.luau` | 2 | 12-day simulation: grudge cooling, faction supplies/treasury growth, war skirmishes, full hierarchy after deaths, daily newspapers for all 8 districts; presenter cards/newspaper/chronicle/debug/faction lines |
-| `tests/runtime_core.test.luau` | 2 | Runtime load/new world, nearest-ped tracking, health-drop → ambient adoption + Assault, death → Killing, persistence save + reload with same record; debug actions: assault, kindness, interrogation, peace/threat telegrams, advance day, chronicle/newspaper/factions log, F8 toggle, recruit, reset |
-| `tests/runtime_encounters.test.luau` | 2 | Runtime ambush spawn hook → active encounter → killed / escaped / mission abort / escape; auto-selection after encounter check interval with mission gating |
+| `tests/core_social.test.luau` | 5 | Ambient adoption + relation ties + cap, killing → succession/promotions/backfill, kin grudge inheritance, death chronicle/news, interrogation (4 topics), telegrams (peace/threat/payoff), recruit/release |
+| `tests/core_encounters.test.luau` | 2 | Encounter eligibility/selection by district/mission/hate/truce/cooldown, one-active rule; outcomes killed/survived/escaped/player_died/aborted + scar on survival + succession on kill |
+| `tests/core_world.test.luau` | 2 | 12-day simulation (cooling, faction economies, wars, promotions, newspapers), presenter cards/newspaper/chronicle/debug/faction lines, newspaper reader lines and full faction hierarchy lines |
+| `tests/core_expanded.test.luau` | 3 | 8 camps per faction (reveal, raid once/day, loot + leader robbery deed, capture by war), mask hides deeds unless `unmasked`, wound generation/severity/cap + X-ray summary, deterministic routines, spare-in-encounter recruit clears active encounter, debug lines with mask/companions/prompt |
+| `tests/runtime_core.test.luau` | 2 | Runtime load/new world, nearest-ped tracking, health-drop → ambient adoption + Assault, death → Killing, persistence save + reload; debug actions: assault, kindness, interrogation, peace/threat telegrams, advance day, chronicle/newspaper/factions, F8 toggle, recruit, reset |
+| `tests/runtime_encounters.test.luau` | 2 | Runtime ambush spawn hook → active encounter → killed / escaped / mission abort; auto-selection after check interval with mission gating |
+| `tests/runtime_prompts.test.luau` | 1 | Native prompt created on active nemesis (`INTERROGATE`), presses cycle interrogation questions (leader → supplies), weakened nemesis prompt becomes `SPARE & RECRUIT`, pressing it recruits the nemesis, clears the encounter and emits hint/toast/log |
+| `tests/runtime_companions.test.luau` | 1 | In-world name tags drawn per tick and hidden by toggle, call recruit spawns companion callback, companion-down detection on poll, dismiss, mask toggle, X-ray/routine panels, camp raid action, hierarchy/newspaper reader panels in overlay state |
 | `tests/serialize.test.luau` | 3 | Deterministic RNG; JSON encoder/decoder primitives/objects/arrays; chunked persistence save/load/corruption/missing chunk/empty/too-large |
 | `tests/world_roundtrip.test.luau` | 1 | Full world encode/decode round trip on compact codec, deterministic re-encode, bad schema and bad magic refusal |
+| `tests/world_roundtrip_expanded.test.luau` | 1 | Codec round-trips camps, masked flag, wounds and recruit/cooldown state deterministically |
 | `tests/world_budget.test.luau` | 1 | 42-record world fits VISE chunk budget (≤ 15 × 3500 bytes) and round-trips through `evi_persist` |
 
 ## Static validation
-
-Command:
 
 ```powershell
 python <vise-src>\scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check
 ```
 
-Result: `OK: 9 .luau file(s) checked (0 errors, 0 warnings)` — every native name used (`PLAYER::PLAYER_PED_ID`, `ENTITY::GET_ENTITY_COORDS`, `ENTITY::GET_ENTITY_HEADING`, `CLOCK::GET_CLOCK_HOURS`, `PED::GET_CLOSEST_PED`, `ENTITY::GET_ENTITY_MODEL`, `ENTITY::GET_ENTITY_HEALTH`, `ENTITY::DOES_ENTITY_EXIST`, `PED::IS_PED_DEAD_OR_DYING`, `ENTITY::IS_ENTITY_DEAD`) resolves in the 1.0.2.1 profile.
+Result: `OK: 9 .luau file(s) checked (0 errors, 0 warnings)` — all 16 native names used resolve in the 1.0.2.1 profile, including the new companion group natives:
+`PLAYER::PLAYER_PED_ID`, `ENTITY::GET_ENTITY_COORDS`, `ENTITY::GET_ENTITY_HEADING`, `CLOCK::GET_CLOCK_HOURS`, `PED::GET_CLOSEST_PED`, `ENTITY::GET_ENTITY_MODEL`, `ENTITY::GET_ENTITY_HEALTH`, `ENTITY::DOES_ENTITY_EXIST`, `PED::IS_PED_DEAD_OR_DYING`, `ENTITY::IS_ENTITY_DEAD`, `PED::GET_PED_GROUP_INDEX`, `PED::SET_PED_AS_GROUP_MEMBER`, `PED::SET_PED_CONFIG_FLAG`, `PED::GET_PED_RELATIONSHIP_GROUP_HASH`, `PED::SET_PED_RELATIONSHIP_GROUP_HASH`, plus `prompt_helpers`/`game_ui`/`debug_draw` library natives (validated through the VISE shared libs they wrap).
 
 ## Deployment verification
 
-- VISE v0.9.1 installed into `C:\Games\GTA-VI\Vodka`; `vise-manage.py doctor --target C:\Games\GTA-VI\Vodka` → `Status: HEALTHY (23 ok, 0 warning(s), 0 error(s))`.
-- `vise-manage.py scripts list --target C:\Games\GTA-VI\Vodka` → `[ENABLED] enrage_vi.luau (4406 bytes)`.
-- 48 shared Luau modules detected in `Vodka\scripts\lib` (40 VISE modules + 8 `evi_*.luau` modules).
-- Package build: `scripts\package.ps1` produces `dist\enrage-vi-poc.zip` with SHA-256 file.
+- VISE v0.9.1 installed into `C:\Games\GTA-VI\Vodka`; `vise-manage.py doctor` → `Status: HEALTHY (23 ok, 0 warnings, 0 errors)`.
+- `scripts\install-to-vodka.ps1` deploys `enrage_vi.luau` + `evi_*.luau` to `Vodka\scripts` / `Vodka\scripts\lib`; SHA-256 matched after deployment; `vise-manage.py scripts list` → `[ENABLED] enrage_vi.luau`.
+- Package: `scripts\package.ps1` produces `dist\enrage-vi-poc.zip` + `.sha256`.
 
 ## Not yet verified (requires the game)
 
-- In-game native behaviour (ped spawning, combat task, damage/death observation, VISE save_get/save_set blob persistence, F4/F8 menu interactions) on VODKA. Follow `docs/manual-test-checklist.md` and record results. Offline tests use injected hooks/fakes for those boundaries.
+- Live in-game behaviour of: `npc_director` spawn, `TASK_COMBAT_PED`, damage/death observation, native prompt rendering/press (`prompt_helpers`), in-world name tag rendering (`debug_draw`), game hint box (`game_ui.hint`), companion group follow behaviour, `vise.gameui.save_get/save_set` blob persistence, and F4/F8 overlay/menu interactions. Offline tests cover runtime logic with injected hooks/fakes; `docs/manual-test-checklist.md` is the in-game script.

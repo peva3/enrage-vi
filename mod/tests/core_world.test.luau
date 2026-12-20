@@ -72,5 +72,13 @@ T.test("presenter builds readable cards, newspapers, chronicles and debug lines"
     T.truthy(string.find(table.concat(dbg, "\n"), r.name, 1, true) ~= nil)
     local fl = Presenter.faction_lines(w)
     T.equal(#fl, 8)
+    local np_title, np_lines = Presenter.newspaper_lines(w, r.district_id)
+    T.truthy(string.find(np_title, "VICE BEACH POST", 1, true) ~= nil)
+    T.truthy(#np_lines >= 2)
+    local hier = Presenter.hierarchy_lines(w)
+    T.truthy(#hier >= 40)
+    local hier_text = table.concat(hier, "\n")
+    T.truthy(string.find(hier_text, "Vice Beach Crew", 1, true) ~= nil)
+    T.truthy(string.find(hier_text, "[Leader]", 1, true) ~= nil)
 end)
 

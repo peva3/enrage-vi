@@ -104,8 +104,38 @@ local function draw_overlay()
         end
     end
 
+    -- Reader panel: newspaper, chronicle, faction hierarchy, x-ray, routine.
+    local panel = state.panel
+    if panel ~= nil then
+        local lines = panel.lines or {}
+        local max_lines = math.min(#lines, 26)
+        local w = 820
+        local h = 46 + max_lines * 18
+        local x = 24
+        local y = vh - h - 52
+        if y < 24 then
+            y = 24
+        end
+        box(x, y, w, h, 0.04, 0.045, 0.065, 0.94, 8.0)
+        box(x, y, w, 4, 0.95, 0.72, 0.30, 1.0, 2.0)
+        label(x + 14, y + 12, string.upper(tostring(panel.title or "ENRAGE VI")), 1.0, 0.86, 0.55, 1.0)
+        for i = 1, max_lines do
+            local line = tostring(lines[i] or "")
+            if #line > 116 then
+                line = string.sub(line, 1, 113) .. "..."
+            end
+            local r, g, b = 0.90, 0.93, 0.98
+            if string.sub(line, 1, 1) == ">" then
+                r, g, b = 1.0, 0.72, 0.38
+            elseif string.sub(line, 1, 4) == "  [" then
+                r, g, b = 0.76, 0.84, 0.95
+            end
+            label(x + 14, y + 32 + (i - 1) * 18, line, r, g, b, 0.96)
+        end
+    end
+
     -- Footer hint.
-    label(24, vh - 30, "enRAGE VI POC  |  F8 debug panel  |  F4 VISE Menu > Extensions & Custom Menus", 0.78, 0.82, 0.90, 0.55)
+    label(24, vh - 30, "enRAGE VI  |  F8 debug panel  |  F4 VISE Menu > Extensions & Custom Menus", 0.78, 0.82, 0.90, 0.55)
 end
 
 vise.on_tick(function(dt: number)

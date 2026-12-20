@@ -1,6 +1,6 @@
 # SCOPE — enRAGE VI (working title)
 
-> Status: **POC implemented and verified offline; manual in-game test pending** (2026-12-19).
+> Status: **Expanded POC implemented and verified offline; manual in-game test pending** (2026-12-19).
 > Pure proof of concept. Licensing, public-release and other legal matters stay outside this scope until before any public release.
 
 ## Guiding principle
@@ -30,21 +30,27 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | Telegraphs | peace (hate cap + 3-day truce), threaten (hate up, truce cleared), payoff (hate down, paid_off + truce) |
 | Recruits | Recruit turns an alive nemesis: removed from faction/encounters, added to `recruits`; release restores a low-hate alive record |
 | Encounters | Eligibility by district, hate >= Resentful, truce, cooldown, mission gate, one active; select highest score; begin/resolve with killed/survived/escaped/player_died/aborted; runtime spawns with VISE `npc_director`, orders `TASK_COMBAT_PED`, monitors death/escape/mission/timeout |
-| World simulation | Daily tick: cooling, faction economy, wars/skirmishes, promotions, newspaper publishing, chronicle trim |
-| Presentation | Name card on encounter, toast notifications, F8 debug panel with records/top nemeses/chronicle, F4 VISE menu page of actions, logs `[evi]`, per-district newspaper + chronicle text |
-| Runtime (GTA VI) | VODKA + VISE 0.9.1: nearest-ped tracking, health-drop damage detection, ambient adoption, per-save chunked `vise.gameui.save_get/save_set` blobs + `vise.storage` fallback, story mission gate via `vise.story.is_mission_active`, clock-wrap day detection |
-| Persistence | Compact line codec (`EVIW1`) -> 3500-byte chunks under `enRAGE VI` + `enRAGE VI 1..N` (<= 16 names, 4096 bytes each); checksum + length validation; schema version |
+| Native prompts & spare/recruit | `prompt_helpers` world prompt on the active nemesis: `INTERROGATE <name>` cycles the four questions each press; at low health it becomes `SPARE & RECRUIT <name>` and turns the encounter into a recruit |
+| In-world name tags | `debug_draw` floating labels over the active nemesis and tracked adopted records (name + hate tier), toggle from menu |
+| Recruit companions | Spawned from `recruits` via `npc_director`; joined to the player's ped group (`PED::GET_PED_GROUP_INDEX`, `SET_PED_AS_GROUP_MEMBER`, config flag 222, shared relationship group) so they follow/fight as group members; companion-down detection; dismiss and cleanup |
+| Camps / holdings | 8 faction camps (one per home district) with supplies/treasury/defenders/discovered/last-raid-day; reveal, raid once per day (loot subtracted from camp + faction, robbery deed against leader, chronicle/news), capture on war skirmish (camp changes owner, news/chronicle) |
+| Disguise | World `masked` flag (toggle menu): deeds are ignored while masked unless `unmasked=true` (witness saw the face) |
+| X-ray / wounds | Every Assault/Killing adds a deterministic wound (part, kind, severity scaled by hate) capped at 8; retained on death/survival; summary shown on name cards, X-ray panel and log |
+| Routines | Deterministic per-record morning/afternoon/night routine (activity + spot + district); shown on name cards, Locate action panel and log |
+| World simulation | Daily tick: cooling, faction + camp economy, wars/skirmishes, camp captures, promotions, newspaper publishing, chronicle trim |
+| Presentation | Name card on encounter, toast notifications, F8 debug panel (records/top nemeses/chronicle/mask/recruits/companions/camps/prompt), reader overlay panel for local newspaper, chronicle, faction hierarchy, X-ray and routine, F4 VISE menu page of 22 actions, logs `[evi]`, native game hint box via `game_ui.hint` |
+| Runtime (GTA VI) | VODKA + VISE 0.9.1: nearest-ped tracking, health-drop damage detection, ambient adoption, native prompts, name tags, companion followers, per-save chunked `vise.gameui.save_get/save_set` blobs + `vise.storage` fallback, story mission gate via `vise.story.is_mission_active`, clock-wrap day detection |
+| Persistence | Compact line codec (`EVIW1`) -> 3500-byte chunks under `enRAGE VI` + `enRAGE VI 1..N` (<= 16 names, 4096 bytes each); checksum + length validation; schema version; now includes camps, masked flag and wounds |
 
-## Deferred (next slices after the POC manual test passes)
+## Deferred (next slices after the manual in-game run)
 
-- Camps, holdings, stash spots, supply wagons, camp takeovers, treasuries as physical places, train robberies, raids.
-- Character routines/schedules beyond the authored backstory; NPC seating, natural spots and saloon scenes.
-- Mask/disguise/unmasking and witness/sighting geometry beyond the direct-victim/witness flag.
-- In-world name tags above peds and full X-ray/bullet-impact/wound analysis with permanent crippling organs.
-- Native interaction prompts for interrogation/telegraph/recruit and phone/newspaper UI (currently debug-menu driven + logs/overlay).
-- Companion AI for recruits (following, fighting, going home) and "Ride With Me" style companions.
-- Richer faction wars (battles on the map, territory flips, night shelling), town reputation and funerals/processions.
-- Localisation and user settings UI.
+- Camps as physical places with defenders/assault sequences, stash spots, supply wagons, train robberies, night shelling.
+- Richer routine/schedule simulation (ped scenarios/seating at spots, time-of-day encounters), saloon scenes, town reputation, funerals/processions.
+- Sighting geometry, disguises beyond the world mask flag, interrogation dialogue camera/animation, telegram prompts.
+- Full X-ray renderer; current wounds are deterministic records/panel text.
+- In-game phone app for the newspaper/chronicle (reader panel overlay is in place), iFruit app integration, localisation, settings UI.
+- Deeper companion AI (vehicles, going home, "Ride With Me" at camps), recruit injuries/laid-up timer.
+- Richer faction wars (multi-man battles on the map, territory flips beyond camp capture).
 
 ## Non-goals (POC)
 
@@ -88,9 +94,9 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | A2 | Grudge creation from witnessed deed with generated identity | Implemented + offline-tested |
 | A3 | Persistence across save/reload | Implemented + offline-tested (chunked blob + fallback); in-game save blob path pending manual test |
 | A4 | Escalation across tiers and kindness lowering | Implemented + offline-tested |
-| A5 | Ambush encounter spawns outside mission; cleanup | Runtime flow tested with fake spawn hooks; actual `npc_director` spawn + `TASK_COMBAT_PED` pending in-game manual test |
+| A5 | Ambush encounter spawns outside mission; cleanup | Runtime flow tested with fake spawn hooks; actual `npc_director` spawn + `TASK_COMBAT_PED` + prompts/companions pending in-game manual test |
 | A6 | Outcomes update record/scar/death propagation | Implemented + offline-tested |
-| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip | **Pass: 22/22**, see `docs/test-report.md` |
+| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip, camps, mask, wounds, routines, prompts and companions | **Pass: 28/28 across 13 files**, see `docs/test-report.md` |
 | A8 | Written manual demo checklist | `docs/manual-test-checklist.md` written; manual run pending |
 
 ## Next step

@@ -12,6 +12,18 @@ local ok_director, NpcDirector = pcall(require, "npc_director")
 if not ok_director then
     NpcDirector = nil
 end
+local ok_prompt, PromptLib = pcall(require, "prompt_helpers")
+if not ok_prompt then
+    PromptLib = nil
+end
+local ok_gameui, GameUILib = pcall(require, "game_ui")
+if not ok_gameui then
+    GameUILib = nil
+end
+local ok_debugdraw, DebugDrawLib = pcall(require, "debug_draw")
+if not ok_debugdraw then
+    DebugDrawLib = nil
+end
 
 local Runtime = {}
 Runtime.__index = Runtime
@@ -161,6 +173,61 @@ local function make_default_hooks(self: any): any
             -- The engine native is advisory because its damage-type parameter is unverified.
             return false
         end,
+        show_hint = function(title: string, body: string)
+            if GameUILib ~= nil and type(GameUILib.hint) == "function" then
+                pcall(GameUILib.hint, title, body, 6)
+            end
+        end,
+        prompt_on = function(handle: string, text: string): number?
+            if PromptLib ~= nil and type(PromptLib.on) == "function" then
+                local ok, id = pcall(PromptLib.on, handle, text, 0, 0, 1.0)
+                if ok and type(id) == "number" then
+                    return id
+                end
+            end
+            return nil
+        end,
+        prompt_pressed = function(id: number): boolean
+            if PromptLib ~= nil and type(PromptLib.pressed) == "function" then
+                local ok, pressed = pcall(PromptLib.pressed, id)
+                return ok and pressed == true
+            end
+            return false
+        end,
+        prompt_remove = function(id: number)
+            if PromptLib ~= nil and type(PromptLib.remove) == "function" then
+                pcall(PromptLib.remove, id)
+            end
+        end,
+        prompt_set_text = function(id: number, text: string): boolean
+            if PromptLib ~= nil and type(PromptLib.set_text) == "function" then
+                local ok, done = pcall(PromptLib.set_text, id, text)
+                return ok and done == true
+            end
+            return false
+        end,
+        world_label = function(handle: string, text: string)
+            if type(handle) ~= "string" or #handle ~= 16 then
+                return
+            end
+            if DebugDrawLib ~= nil and type(DebugDrawLib.text) == "function" then
+                pcall(DebugDrawLib.text, handle, text, { lift = 1.4 })
+            end
+        end,
+        on_companion_spawned = function(ped: string, player_ped: string?)
+            if player_ped == nil then
+                return
+            end
+            local ok_g, group = native_call("PED::GET_PED_GROUP_INDEX", "h->h", player_ped)
+            if ok_g and type(group) == "string" and #group == 16 then
+                native_call("PED::SET_PED_AS_GROUP_MEMBER", "h,h->", ped, group)
+            end
+            native_call("PED::SET_PED_CONFIG_FLAG", "h,i32,b->", ped, 222, true)
+            local ok_h, player_group = native_call("PED::GET_PED_RELATIONSHIP_GROUP_HASH", "h->u32", player_ped)
+            if ok_h and type(player_group) == "number" then
+                native_call("PED::SET_PED_RELATIONSHIP_GROUP_HASH", "h,u32->", ped, player_group)
+            end
+        end,
     }
 end
 
@@ -197,6 +264,13 @@ function Runtime.new(opts: any?): any
         cast = nil,
         last_encounter_attempt = -100.0,
         last_hour = nil,
+        current_hour = 12,
+        prompt = nil,
+        panel = nil,
+        interrogate_index = 0,
+        companions = {},
+        companion_cast = nil,
+        name_tags_enabled = true,
         save_gen = nil,
         save_backend = nil,
         bridge = nil,
@@ -283,11 +357,35 @@ function Runtime:init()
         page:add_action("show_factions", "Print faction status to log", "Write faction leaders, supplies and wars to vise.log.", function()
             self:queue_action("show_factions")
         end)
+        page:add_action("show_hierarchy", "Show faction hierarchy panel", "Open an overlay panel with every faction's chain of command.", function()
+            self:queue_action("show_hierarchy")
+        end)
         page:add_action("toggle_debug", "Toggle debug overlay (F8)", "Show or hide the records/debug panel.", function()
             self:queue_action("toggle_debug")
         end)
         page:add_action("reset_world", "Reset world", "Start a fresh enRAGE VI world.", function()
             self:queue_action("reset_world")
+        end)
+        page:add_action("toggle_mask", "Toggle mask", "Hide your face: deeds will not stick unless a witness sees you.", function()
+            self:queue_action("toggle_mask")
+        end)
+        page:add_action("show_xray", "Print X-ray wounds", "Write the top nemesis's wound log to vise.log.", function()
+            self:queue_action("show_xray")
+        end)
+        page:add_action("locate", "Locate top nemesis", "Print the top nemesis's current routine to vise.log.", function()
+            self:queue_action("locate")
+        end)
+        page:add_action("raid_camp", "Raid local faction camp", "Loot the camp in your current district.", function()
+            self:queue_action("raid_camp")
+        end)
+        page:add_action("call_recruit", "Call a recruit", "Spawn a recruited nemesis as your follower.", function()
+            self:queue_action("call_recruit")
+        end)
+        page:add_action("dismiss_companions", "Dismiss companions", "Remove spawned recruits from the world.", function()
+            self:queue_action("dismiss_companions")
+        end)
+        page:add_action("toggle_name_tags", "Toggle in-world name tags", "Show or hide floating names over tracked nemeses.", function()
+            self:queue_action("toggle_name_tags")
         end)
     end
     local synced = pcall(function()
@@ -522,7 +620,13 @@ function Runtime:_show_name_card(record: any)
     if record == nil then
         return
     end
-    self.name_card = { card = Presenter.name_card(record, self.world), expires = self.time + 9.0 }
+    self.name_card = { card = Presenter.name_card(record, self.world, self.current_hour or 12), expires = self.time + 9.0 }
+end
+
+function Runtime:_hint(title: string, body: string)
+    if type(self.hooks.show_hint) == "function" then
+        pcall(self.hooks.show_hint, title, body)
+    end
 end
 
 function Runtime:_top_alive_record(include_recruited: boolean?): any?
@@ -614,6 +718,8 @@ function Runtime:_apply_deed_to_record(rec: any?, kind: string)
         self:_toast(Presenter.toast_for_event(ev, self.world))
         self:_show_name_card(self.world.records[rec.id])
         self:log(string.format("%s -> %s: hate %d (%s)", kind, rec.name, ev.new_hate or 0, tostring(ev.new_tier or "")))
+    elseif self.world.masked then
+        self:_toast("Masked: no witness saw your face.", "warn")
     end
     return ev
 end
@@ -633,27 +739,361 @@ function Runtime:_advance_day()
     self:log(string.format("day advanced to %d (%d events)", self.world.day, #events))
 end
 
+function Runtime:_open_panel(title: string, lines: { string }, seconds: number?)
+    self.panel = { title = title, lines = lines, expires = self.time + (seconds or 15.0) }
+end
+
 function Runtime:_action_show_chronicle()
     local lines = Presenter.chronicle_lines(self.world, 15)
     for _, line in ipairs(lines) do
         self:log("CHRONICLE " .. line)
     end
-    self:_toast("Chronicle written to vise.log")
+    self:_open_panel("CHRONICLE", lines, 15.0)
+    self:_toast("Chronicle opened and written to vise.log")
 end
 
 function Runtime:_action_show_newspaper()
-    local text = Presenter.newspaper_text(self.world, self.district_id)
-    for line in string.gmatch(text .. "\n", "(.-)\n") do
+    local title, lines = Presenter.newspaper_lines(self.world, self.district_id)
+    self:log("NEWS " .. title)
+    for _, line in ipairs(lines) do
         self:log("NEWS " .. line)
     end
-    self:_toast("Local newspaper written to vise.log")
+    self:_open_panel(title, lines, 15.0)
+    self:_toast("Local newspaper opened and written to vise.log")
 end
 
 function Runtime:_action_show_factions()
-    for _, line in ipairs(Presenter.faction_lines(self.world)) do
+    local lines = Presenter.faction_lines(self.world)
+    for _, line in ipairs(lines) do
         self:log("FACTION " .. line)
     end
-    self:_toast("Faction status written to vise.log")
+    self:_open_panel("FACTIONS", Presenter.hierarchy_lines(self.world), 18.0)
+    self:_toast("Faction hierarchy opened and written to vise.log")
+end
+
+function Runtime:_action_show_hierarchy()
+    local lines = Presenter.hierarchy_lines(self.world)
+    for _, line in ipairs(lines) do
+        self:log("HIERARCHY " .. line)
+    end
+    self:_open_panel("FACTION HIERARCHY", lines, 20.0)
+    self:_toast("Faction hierarchy opened")
+end
+
+function Runtime:_action_show_xray()
+    local rec = self:_tracked_record() or self:_top_alive_record()
+    if rec == nil then
+        self:_toast("No nemesis to examine.", "warn")
+        return
+    end
+    local summary = World.wound_summary(rec)
+    local routine = World.routine_for(rec, self.current_hour or 12)
+    self:log(string.format("XRAY %s: %s", rec.name, summary))
+    self:_toast(string.format("X-ray %s: %s", rec.name, summary), "info")
+    self:_hint("X-RAY", rec.name .. ": " .. summary)
+    self:_open_panel("X-RAY - " .. string.upper(rec.name), {
+        string.format("Wounds: %s", summary),
+        string.format("Scars: %s", if #(rec.scars or {}) > 0 then table.concat(rec.scars, ", ") else "none"),
+        string.format("Routine (%s): %s", routine.period, routine.text),
+        string.format("Hate %d (%s) | %s %s", rec.hate, Data.tier_name(Data.tier_for_hate(rec.hate)), rec.temper, Data.rank_name(rec.rank)),
+    }, 15.0)
+end
+
+function Runtime:_action_locate()
+    local rec = self:_top_alive_record()
+    if rec == nil then
+        self:_toast("No living nemesis to locate.", "warn")
+        return
+    end
+    local routine = World.routine_for(rec, self.current_hour or 12)
+    self:log(string.format("ROUTINE %s (%s): %s", rec.name, routine.period, routine.text))
+    self:_toast(string.format("%s is %s.", rec.name, routine.text), "info")
+    self:_hint("ROUTINE", string.format("%s (%s): %s", rec.name, routine.period, routine.text))
+    self:_open_panel("ROUTINE - " .. string.upper(rec.name), {
+        string.format("Now (%s): %s", routine.period, routine.text),
+        string.format("Morning: %s", World.routine_for(rec, 8).text),
+        string.format("Afternoon: %s", World.routine_for(rec, 14).text),
+        string.format("Night: %s", World.routine_for(rec, 21).text),
+        string.format("%s | %s of the %s", rec.name, Data.rank_name(rec.rank), Data.faction(rec.faction_id).name),
+    }, 15.0)
+end
+
+function Runtime:_action_raid_camp()
+    local camp = World.camp_for_district(self.world, self.district_id)
+    if camp == nil then
+        camp = World.camp_for_faction(self.world, Data.district_faction(self.district_id))
+    end
+    if camp == nil then
+        self:_toast("No faction camp in this district.", "warn")
+        return
+    end
+    local res, err = World.raid_camp(self.world, camp.id, self.world.day)
+    if res ~= nil then
+        self.dirty = true
+        self:_toast(Presenter.toast_for_event(res, self.world), "danger")
+        self:_hint("CAMP RAIDED", string.format("%s: %d supplies and $%d taken.", res.camp_name, res.loot_supplies, res.loot_treasury))
+        self:log(string.format("RAID %s: +%d supplies +$%d", res.camp_name, res.loot_supplies, res.loot_treasury))
+    else
+        self:_toast("Raid failed: " .. tostring(err), "warn")
+    end
+end
+
+function Runtime:_interrogate_record(rec: any, question_id: string?)
+    if rec == nil then
+        return nil
+    end
+    local qid = question_id
+    if qid == nil then
+        local idx = (self.interrogate_index % #Data.INTERROGATION_QUESTIONS) + 1
+        self.interrogate_index = idx
+        qid = Data.INTERROGATION_QUESTIONS[idx].id
+    end
+    local res, err = World.interrogate(self.world, rec.id, qid, self.world.day)
+    if res ~= nil then
+        self.dirty = true
+        self:_toast(Presenter.toast_for_event(res, self.world), "info")
+        self:_hint("INTERROGATION", rec.name .. ": " .. res.text)
+        self:log(string.format("INTERROGATION %s [%s]: %s", rec.name, qid, res.text))
+        return res
+    end
+    self:log("interrogation failed: " .. tostring(err))
+    return nil
+end
+
+-- ---------------------------------------------------------------------------
+-- Recruit companions, native interaction prompts, and in-world name tags
+-- ---------------------------------------------------------------------------
+
+function Runtime:_default_spawn_companion(rec: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
+    if NpcDirector == nil or type(NpcDirector.Director) ~= "table" or type(NpcDirector.Director.new) ~= "function" then
+        return false, "npc_director_unavailable"
+    end
+    if self.companion_cast == nil then
+        self.companion_cast = NpcDirector.Director.new({ default_cleanup_mode = "delete" })
+    end
+    local cast = self.companion_cast
+    local model = rec.model or Data.MODEL_DEFAULT
+    local x = player.x + 2.0
+    local y = player.y + 2.0
+    local z = player.z
+    local ok, err = pcall(function()
+        cast:spawn_async({
+            model = model,
+            x = x,
+            y = y,
+            z = z,
+            heading = player.heading or 0.0,
+            snap_ground = true,
+            block_non_temp_events = false,
+            mission_entity = true,
+            behavior = "none",
+            tag = "companion_" .. rec.id,
+            timeout_ms = 5000,
+        }, function(ped: string?, spawn_err: string?)
+            if ped ~= nil then
+                if type(self.hooks.on_companion_spawned) == "function" then
+                    pcall(self.hooks.on_companion_spawned, ped, player.ped)
+                end
+                on_ready(ped, nil)
+            else
+                on_ready(nil, spawn_err or "spawn_failed")
+            end
+        end)
+    end)
+    if not ok then
+        return false, tostring(err)
+    end
+    return true, nil
+end
+
+function Runtime:_call_recruit(): boolean
+    for _, rid in ipairs(self.world.recruits or {}) do
+        if self.companions[rid] == nil then
+            local rec = self.world.records[rid]
+            if rec ~= nil then
+                local function on_ready(ped: string?, err: string?)
+                    if ped ~= nil then
+                        self.companions[rid] = { record_id = rid, handle = ped }
+                        self:_toast(string.format("%s joins you.", rec.name), "info")
+                        self:_hint("RECRUIT", string.format("%s is riding with you.", rec.name))
+                        self:log("companion spawned: " .. rec.name)
+                        self.dirty = true
+                    else
+                        self:_toast(string.format("Could not call %s.", rec.name), "warn")
+                        self:log("companion spawn failed: " .. tostring(err))
+                    end
+                end
+                if type(self.hooks.spawn_companion) == "function" then
+                    local ok, accepted, err = pcall(self.hooks.spawn_companion, rec, self.player, on_ready)
+                    if ok and accepted ~= false then
+                        return true
+                    end
+                    self:log("companion hook failed: " .. tostring(err or accepted))
+                    return false
+                end
+                if self.player ~= nil then
+                    local ok, accepted, err = pcall(function()
+                        return self:_default_spawn_companion(rec, self.player, on_ready)
+                    end)
+                    if ok and accepted == true then
+                        return true
+                    end
+                    self:log("default companion spawn failed: " .. tostring(err or accepted))
+                    return false
+                end
+            end
+        end
+    end
+    self:_toast("No recruit is waiting.", "warn")
+    return false
+end
+
+function Runtime:_poll_companions()
+    local gone: { string } = {}
+    for rid, comp in pairs(self.companions) do
+        local alive = true
+        if type(self.hooks.ped_alive) == "function" then
+            local ok, a = pcall(self.hooks.ped_alive, comp.handle)
+            alive = ok and a == true
+        elseif type(self.hooks.ped_dead) == "function" then
+            local ok, dead = pcall(self.hooks.ped_dead, comp.handle)
+            alive = not (ok and dead == true)
+        end
+        if not alive then
+            gone[#gone + 1] = rid
+        end
+    end
+    for _, rid in ipairs(gone) do
+        self.companions[rid] = nil
+        local rec = self.world.records[rid]
+        local name = if rec ~= nil then rec.name else rid
+        self:_toast(string.format("%s went down.", name), "danger")
+        self:log("companion down: " .. name)
+    end
+end
+
+function Runtime:_cleanup_companions()
+    if self.companion_cast ~= nil then
+        pcall(function()
+            self.companion_cast:cleanup("delete")
+        end)
+        self.companion_cast = nil
+    end
+    self.companions = {}
+end
+
+function Runtime:_remove_prompt()
+    if self.prompt ~= nil then
+        if type(self.hooks.prompt_remove) == "function" then
+            pcall(self.hooks.prompt_remove, self.prompt.id)
+        end
+        self.prompt = nil
+    end
+end
+
+function Runtime:_poll_prompt()
+    local desired: any = nil
+    local active = self.world.active_encounter
+    if active ~= nil and self.encounter_handle ~= nil and not self.encounter_spawn_failed and not self.mission_active and self.player ~= nil then
+        local rec = self.world.records[active.record_id]
+        if rec ~= nil and rec.status == "alive" then
+            local near = true
+            if type(self.hooks.ped_coords) == "function" then
+                local ok, coords = pcall(self.hooks.ped_coords, self.encounter_handle)
+                if ok and type(coords) == "table" then
+                    near = dist2d(self.player.x, self.player.y, coords.x, coords.y) <= 8.0
+                end
+            end
+            if near then
+                local health: number? = nil
+                if type(self.hooks.ped_health) == "function" then
+                    local ok_h, value = pcall(self.hooks.ped_health, self.encounter_handle)
+                    if ok_h and type(value) == "number" then
+                        health = value
+                    end
+                end
+                local kind = "interrogate"
+                local text = "INTERROGATE " .. string.upper(rec.name)
+                if health ~= nil and health <= (self.opts.recruit_health_threshold or 60) then
+                    kind = "spare"
+                    text = "SPARE & RECRUIT " .. string.upper(rec.name)
+                end
+                desired = { kind = kind, handle = self.encounter_handle, record_id = rec.id, text = text }
+            end
+        end
+    end
+    if desired == nil then
+        self:_remove_prompt()
+        return
+    end
+    local same = self.prompt ~= nil
+        and self.prompt.handle == desired.handle
+        and self.prompt.kind == desired.kind
+        and self.prompt.record_id == desired.record_id
+    if not same then
+        self:_remove_prompt()
+        local id: number? = nil
+        if type(self.hooks.prompt_on) == "function" then
+            local ok, result = pcall(self.hooks.prompt_on, desired.handle, desired.text)
+            if ok and type(result) == "number" then
+                id = result
+            end
+        end
+        if id ~= nil then
+            self.prompt = { id = id, handle = desired.handle, kind = desired.kind, record_id = desired.record_id, text = desired.text }
+            self:log(string.format("prompt shown (%s): %s", desired.kind, desired.text))
+        end
+        return
+    end
+    local pressed = false
+    if self.prompt ~= nil and type(self.hooks.prompt_pressed) == "function" then
+        local ok, value = pcall(self.hooks.prompt_pressed, self.prompt.id)
+        pressed = ok and value == true
+    end
+    if not pressed or self.prompt == nil then
+        return
+    end
+    local p = self.prompt
+    local rec = self.world.records[p.record_id]
+    if rec == nil then
+        self:_remove_prompt()
+        return
+    end
+    if p.kind == "interrogate" then
+        self:_interrogate_record(rec, nil)
+    elseif p.kind == "spare" then
+        local res, err = World.recruit_record(self.world, rec.id, self.world.day)
+        if res ~= nil then
+            self.dirty = true
+            self:_cleanup_encounter_actors()
+            self:_toast(Presenter.toast_for_event(res, self.world), "info")
+            self:_hint("RECRUITED", string.format("%s has turned and rides with you.", rec.name))
+            self:log("RECRUIT (spare prompt): " .. rec.name)
+        else
+            self:log("spare prompt failed: " .. tostring(err))
+        end
+    end
+end
+
+function Runtime:_update_world_labels()
+    if not self.name_tags_enabled or type(self.hooks.world_label) ~= "function" then
+        return
+    end
+    local active = self.world.active_encounter
+    if active ~= nil and self.encounter_handle ~= nil then
+        local rec = self.world.records[active.record_id]
+        if rec ~= nil and rec.status == "alive" then
+            local label = string.format("%s - %s", rec.name, Data.tier_name(Data.tier_for_hate(rec.hate)))
+            pcall(self.hooks.world_label, self.encounter_handle, label)
+        end
+    end
+    if self.tracked ~= nil and self.tracked.handle ~= nil and self.tracked.record_id ~= nil then
+        local rec = self.world.records[self.tracked.record_id]
+        if rec ~= nil and rec.status == "alive" and (active == nil or self.encounter_handle ~= self.tracked.handle) then
+            local label = string.format("%s (%s)", rec.name, Data.tier_name(Data.tier_for_hate(rec.hate)))
+            pcall(self.hooks.world_label, self.tracked.handle, label)
+        end
+    end
 end
 
 function Runtime:_process_actions()
@@ -699,14 +1139,9 @@ function Runtime:_process_actions()
         elseif name == "advance_day" then
             self:_advance_day()
         elseif name == "interrogate" then
-            local rec = self:_top_alive_record()
+            local rec = self:_tracked_record() or self:_top_alive_record()
             if rec ~= nil then
-                local res = World.interrogate(self.world, rec.id, "leader", self.world.day)
-                if res ~= nil then
-                    self.dirty = true
-                    self:_toast(Presenter.toast_for_event(res, self.world), "info")
-                    self:log("INTERROGATION " .. res.text)
-                end
+                self:_interrogate_record(rec, nil)
             else
                 self:_toast("No one to interrogate.", "warn")
             end
@@ -743,10 +1178,38 @@ function Runtime:_process_actions()
             self:_action_show_newspaper()
         elseif name == "show_factions" then
             self:_action_show_factions()
+        elseif name == "show_hierarchy" then
+            self:_action_show_hierarchy()
+        elseif name == "show_xray" then
+            self:_action_show_xray()
+        elseif name == "locate" then
+            self:_action_locate()
+        elseif name == "raid_camp" then
+            self:_action_raid_camp()
+        elseif name == "toggle_mask" then
+            World.set_masked(self.world, not self.world.masked)
+            self.dirty = true
+            if self.world.masked then
+                self:_toast("Mask on: deeds will not stick unless someone sees your face.", "info")
+                self:_hint("MASK ON", "No face, no grudge - unless a witness sees you.")
+            else
+                self:_toast("Mask off: your face is known again.", "info")
+            end
+            self:log("mask: " .. tostring(self.world.masked))
+        elseif name == "call_recruit" then
+            self:_call_recruit()
+        elseif name == "dismiss_companions" then
+            self:_cleanup_companions()
+            self:_toast("Companions dismissed.", "info")
+            self:log("companions dismissed")
+        elseif name == "toggle_name_tags" then
+            self.name_tags_enabled = not self.name_tags_enabled
+            self:_toast(string.format("In-world name tags %s.", if self.name_tags_enabled then "on" else "off"), "info")
         elseif name == "toggle_debug" then
             self.debug_overlay = not self.debug_overlay
         elseif name == "reset_world" then
             self:_cleanup_encounter_actors()
+            self:_cleanup_companions()
             self.world = World.new({ seed = self.opts.seed or Data.WORLD_SEED })
             self.tracked = nil
             self.last_encounter_attempt = -100.0
@@ -774,6 +1237,7 @@ function Runtime:_cleanup_encounter_actors()
         end)
         self.cast = nil
     end
+    self:_remove_prompt()
     self.encounter_handle = nil
     self.encounter_spawn_failed = false
     self.spawn_pending = false
@@ -841,6 +1305,7 @@ function Runtime:_start_encounter(record_id: string): boolean
     self.dirty = true
     self:_show_name_card(rec)
     self:_toast(string.format("%s is coming for you in %s.", rec.name, Data.district(rec.district_id).name), "danger")
+    self:_hint("ENRAGE VI", string.format("%s is coming for you in %s.", rec.name, Data.district(rec.district_id).name))
     self:log(string.format("encounter started: %s (%s) in %s", rec.name, rec.id, rec.district_id))
 
     local function on_ready(ped: string?, err: string?)
@@ -898,7 +1363,11 @@ function Runtime:_finish_encounter(outcome: string): any?
     self:_cleanup_encounter_actors()
     if ev ~= nil then
         self.dirty = true
-        self:_toast(Presenter.toast_for_event(ev, self.world), if outcome == "killed" then "danger" else "info")
+        local text = Presenter.toast_for_event(ev, self.world)
+        self:_toast(text, if outcome == "killed" then "danger" else "info")
+        if text ~= nil then
+            self:_hint("ENRAGE VI", text)
+        end
         self:log(string.format("encounter resolved: %s (%s)", outcome, tostring(ev.record_name)))
     end
     return ev
@@ -1077,6 +1546,7 @@ function Runtime:_poll_game(step: number)
                 self:_advance_day()
             end
             self.last_hour = hour
+            self.current_hour = hour
         end
     end
     if type(h.get_player) == "function" then
@@ -1098,6 +1568,7 @@ function Runtime:_poll_game(step: number)
         self:_poll_ambient(step)
         self:_poll_encounter(step)
     end
+    self:_poll_companions()
 end
 
 function Runtime:tick(dt: number)
@@ -1117,6 +1588,9 @@ function Runtime:tick(dt: number)
     if self.name_card ~= nil and self.name_card.expires <= self.time then
         self.name_card = nil
     end
+    if self.panel ~= nil and self.panel.expires <= self.time then
+        self.panel = nil
+    end
     -- F8 debug toggle and F4-style menu bridge.
     if type(self.hooks.pressed_debug) == "function" then
         local ok, pressed = pcall(self.hooks.pressed_debug)
@@ -1135,6 +1609,13 @@ function Runtime:tick(dt: number)
             self.cast:tick(step)
         end)
     end
+    if self.companion_cast ~= nil then
+        pcall(function()
+            self.companion_cast:tick(step)
+        end)
+    end
+    self:_poll_prompt()
+    self:_update_world_labels()
     self.poll_accum += step
     if self.poll_accum >= self.poll_interval then
         self.poll_accum = 0.0
@@ -1160,16 +1641,23 @@ function Runtime:get_overlay_state(): any
     if rec ~= nil then
         tracked_name = rec.name
     end
+    local companions_count = 0
+    for _ in pairs(self.companions) do
+        companions_count += 1
+    end
     local debug_lines = Presenter.debug_lines(self.world, {
         district_id = self.district_id,
         mission_active = self.mission_active,
         tracked_name = tracked_name,
+        companions = companions_count,
+        prompt_text = if self.prompt ~= nil then self.prompt.text else nil,
     })
     return {
         debug_overlay = self.debug_overlay,
         toasts = self.toasts,
         name_card = if self.name_card ~= nil then self.name_card.card else nil,
         debug_lines = debug_lines,
+        panel = self.panel,
         active_encounter = self.world.active_encounter,
     }
 end
@@ -1179,6 +1667,7 @@ function Runtime:cleanup(reason: string?)
         return
     end
     self:_cleanup_encounter_actors()
+    self:_cleanup_companions()
     if self.loaded and self.dirty then
         self:flush_save()
     end

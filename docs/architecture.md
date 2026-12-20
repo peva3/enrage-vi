@@ -24,7 +24,9 @@ evi_runtime.luau                adapter + hooks: ped tracking, ambush spawn, day
 | Type | Fields | Notes |
 | --- | --- | --- |
 | `WorldState` | `schema_version=1`, `rng_state`, `day`, `next_id`, `record_order`, `records`, `faction_order`, `factions`, `newspapers`, `chronicle`, `news_queue`, `active_encounter`, `cooldowns`, `recruits`, `stats` | One world per story save |
-| `NemesisRecord` | `id`, `name`, `temper`, `traits[2]`, `quirk`, `trade`, `faith`, `family`, `backstory[2]`, `faction_id`, `rank` 1..4, `hate` 0..100, `status` (`alive`/`dead`/`recruited`), `scars[]`, `district_id`, `source` (`faction`/`ambient`), `model`, day counters (`first_day`, `last_day`, `last_deed_day`, `truce_until_day`, `recruited_day`, `death_day`, `promoted_day`), `paid_off`, `interrogated`, `deeds[]`, `relations[]` | Tier is derived from `hate`; handles are never stored |
+| `NemesisRecord` | `id`, `name`, `temper`, `traits[2]`, `quirk`, `trade`, `faith`, `family`, `backstory[2]`, `faction_id`, `rank` 1..4, `hate` 0..100, `status` (`alive`/`dead`/`recruited`), `scars[]`, `wounds[]` (`part`, `severity`, `kind`, `day`, `cause`), `district_id`, `source` (`faction`/`ambient`), `model`, day counters (`first_day`, `last_day`, `last_deed_day`, `truce_until_day`, `recruited_day`, `death_day`, `promoted_day`), `paid_off`, `interrogated`, `deeds[]`, `relations[]` | Tier is derived from `hate`; handles are never stored; routines are derived deterministically |
+| `Camp` | `id`, `name`, `faction_id`, `district_id`, `supplies`, `treasury`, `defenders`, `discovered`, `last_raid_day` | One per faction home district; changes owner on war capture |
+| `WorldState` extras | `masked` (bool), `camps`, `camp_order` | Encoded in `EVIW1` META/CAMP/WOUND lines |
 | `Relation` | `id`, `kind` (`kin`/`friend`/`rival`), `strength` 0..1 | Symmetric; created at world seed and ambient adoption |
 | `Faction` | `id`, `name`, `home`, `roster` `{[1]=ids,[2]=ids,[3]=ids,[4]=ids}`, `supplies`, `treasury`, `relations` `{[other]=-100..100}` | War when relation <= -60 |
 | `Encounter` | `record_id`, `started_day`, `state`, `record_name`, `district_id` | Runtime-only ped handle kept outside state |
@@ -93,7 +95,23 @@ Polling: every 0.5 s `_poll_game` refreshes mission state, detects clock wrap (h
 - F8 debug panel: top-left, 700 px wide, `Presenter.debug_lines` (day/district, counts, mission/encounter state, top 8 nemeses, recruits, latest 4 chronicle lines).
 - F4 VISE Menu -> Extensions & Custom Menus -> enRAGE VI: 14 actions via `menu_bridge` (`bridge:poll()` each tick).
 
-## 6. Failure handling
+## 6. Expanded build additions (offline-verified, in-game pending)
+
+- **Camps / holdings**: `World.new` seeds 8 camps (one per faction home) with supplies, treasury, defenders, `discovered`, `last_raid_day`. `reveal_camp`; `raid_camp` (once per day): loot = min(stock, cap, 50%) subtracted from camp and faction, applies a scaled Robbery deed to the faction leader, chronicle + news; `capture_camp` on a 25% war-skirmish roll transfers ownership and clears discovery with news/chronicle. Daily tick grows camp supplies/treasury.
+- **Disguise**: `world.masked` toggled by `World.set_masked`/menu; `apply_hate_only` ignores deeds while `world.masked` or `deed.masked` is true unless `deed.unmasked == true`.
+- **X-ray / wounds**: `World.add_wound(record_id, cause, day)` creates deterministic part/kind/severity (`critical` at Murderous, `deep` at Vengeful, `graze` otherwise), capped at 8. Called automatically for Assault/Killing deeds (including Survived encounters) before death. `World.wound_summary` used by presenter/panel/log.
+- **Routines**: `World.routine_for(record, hour)` returns deterministic `{period, spot, activity, district_id, district_name, text}` for morning (<12), afternoon (<18) and night.
+- **Recruit in encounter**: `recruit_record` now clears a matching `active_encounter`, increments `encounters_resolved`, sets a 2-day cooldown, removes from roster, adds to `recruits`.
+- **Codec**: `EVIW1` META has a 6th `masked` field; adds `CAMP|...` lines for camps and `WOUND|...` lines per record; `records[*].wounds` decoded; deterministic re-encode preserved.
+- **Runtime prompts**: `prompt_helpers` (via `Prompt.on(entity, text, 0,0,1.0)`) on the active nemesis within 8 m. Healthy -> `INTERROGATE <NAME>`; pressing cycles `leader -> supplies -> plans -> grudge` through `_interrogate_record`. Health <= 60 -> `SPARE & RECRUIT <NAME>`; pressing calls `World.recruit_record`, clears encounter actors and shows hint/toast/log. Prompt is removed on encounter cleanup/unload.
+- **In-world name tags**: `debug_draw.text(handle, text, {lift=1.4})` draws `Name - Tier` over the active nemesis and `Name (Tier)` over tracked adopted records; toggled via menu (`name_tags_enabled`).
+- **Recruit companions**: `_call_recruit` spawns the first idle recruit via `NpcDirector.Director` near the player (separate `companion_cast`), then default `on_companion_spawned` joins the player's ped group using `PED::GET_PED_GROUP_INDEX` ("h->h"), `PED::SET_PED_AS_GROUP_MEMBER` ("h,h->"), `PED::SET_PED_CONFIG_FLAG` ("h,i32,b->", flag 222) and shares the player's relationship group hash. `_poll_companions` removes dead followers (`ped_alive`/`ped_dead` hooks); `_dismiss_companions` cleans up the director; reset/unload cleanup both.
+- **Native hint box**: `game_ui.hint(title, body, 6)` via `show_hint` hook for encounter start/resolution, interrogation, spare/recruit, camp raids, hierarchy/x-ray/routine actions.
+- **Reader panels**: runtime `panel = {title, lines, expires}` opened by newspaper/chronicle/faction hierarchy/X-ray/routine actions; `get_overlay_state().panel` drawn by `enrage_vi.luau` bottom-left with wrapped newspaper lines and highlighted headlines. Presenter adds `newspaper_lines` and `hierarchy_lines`.
+- **Menu**: 22 actions on the F4 VISE page (added toggle mask, show x-ray, locate, raid camp, call recruit, dismiss companions, toggle name tags, show hierarchy).
+- **Tests**: now 28 across 13 files (new `core_expanded`, `runtime_prompts`, `runtime_companions`, `world_roundtrip_expanded`), all offline with VISE Mod Test Kit.
+
+## 7. Failure handling
 
 - All native calls via `native_call`/pcall; failed calls return false and are treated as unavailable (e.g. player missing -> skip polling).
 - Encounter spawn failure/timeout -> abort cleanly, short cooldown, record kept.

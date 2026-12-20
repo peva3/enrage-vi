@@ -286,6 +286,62 @@ Data.INTERROGATION_QUESTIONS = {
     { id = "grudge", text = "Why do you hate me?" },
 }
 
+-- Camp names per faction home district (holdings / raids / war captures).
+Data.CAMP_NAMES = {
+    vice_beach = "The Ocean Drive Boat House",
+    downtown = "The Bayfront Counting House",
+    little_haiti = "The Haitian Social Club",
+    little_havana = "The Calle Ocho Cigar Room",
+    port_gellhorn = "The Gellhorn Wharf Shed",
+    leonida_keys = "The Low Tide Bait Shack",
+    grassrivers = "The Grassrivers Still House",
+    ambrosia = "The Ambrosia Feed Store",
+}
+
+Data.LOOT_SUPPLY_CAP = 25
+Data.LOOT_TREASURY_CAP = 150
+Data.CAMP_LOOT_FRACTION = 0.5
+
+Data.WOUND_PARTS = {
+    "right shoulder",
+    "left arm",
+    "ribs",
+    "right thigh",
+    "left hand",
+    "jaw",
+    "gut",
+    "left knee",
+}
+Data.WOUND_KINDS = { "bullet wound", "blade cut", "blunt trauma" }
+Data.WOUND_SEVERITIES = { "graze", "deep", "critical" }
+Data.MAX_WOUNDS = 8
+
+Data.ROUTINE_SPOTS = {
+    "the docks",
+    "a corner bar",
+    "the card room",
+    "the morning market",
+    "a motel on the strip",
+    "the bus depot",
+    "a barbershop",
+    "the marina",
+    "a pawn shop",
+    "the back of a diner",
+    "a parking garage off the avenue",
+    "the steps of a shutdown hotel",
+}
+Data.ROUTINE_ACTS = {
+    "watching the door",
+    "drinking alone",
+    "meeting a contact",
+    "collecting a debt",
+    "laying low",
+    "holding court",
+    "waiting on a phone call",
+    "counting the night's take",
+}
+Data.ROUTINE_PERIODS = { "morning", "afternoon", "night" }
+
 Data.TELEGRAPH_ACTIONS = { "peace", "threaten", "payoff" }
 
 function Data.temper(id: string?)
@@ -389,6 +445,14 @@ function Data.district_faction(district_id: string): string
         end
     end
     return Data.FACTIONS[1].id
+end
+
+function Data.camp_name(district_id: string, faction_name: string): string
+    local named = Data.CAMP_NAMES[district_id]
+    if named ~= nil then
+        return named
+    end
+    return faction_name .. " compound"
 end
 
 return Data

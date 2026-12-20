@@ -26,12 +26,12 @@ Private proof-of-concept repository for **enRAGE VI** (working title), a GTA VI 
 - `docs/` — architecture, manual test checklist, test report, ADRs.
 - `mod/enrage_vi.luau` — VISE entry script (runtime wiring + HUD overlay).
 - `mod/lib/evi_*.luau` — 8 modules: data, rng, world, codec, persist, presenter, runtime, json.
-- `mod/tests/*.test.luau` — 9 test files, 22 offline tests.
+- `mod/tests/*.test.luau` — 13 test files, 28 offline tests.
 
 ## Commands
 
 ```powershell
-# offline tests (22 passed, 0 failed expected)
+# offline tests (28 passed, 0 failed expected)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<extracted VISE Developer SDK>"
 # package
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
@@ -39,10 +39,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
 ```
 
-## Status (2026-12-19)
+## Status (2026-12-19, expanded build)
 
-- POC implemented: full enRAGE pillar set in pure core + VISE/VODKA runtime adapter; 22/22 offline tests pass; static validation clean; packaged; deployed to local VODKA/VISE.
-- **In-game manual verification pending** (`docs/manual-test-checklist.md`). Real native spawn/combat/damage/save-blob behaviour has not yet been observed in a running game by the agent.
+- Expanded build implemented: full enRAGE pillar set plus camps/raids/captures, mask/disguise, X-ray wounds, deterministic routines, native interaction prompts (interrogate/spare-recruit), in-world name tags, recruit companions, native hint box and overlay reader panels (newspaper, chronicle, hierarchy, X-ray, routine).
+- 28/28 offline tests pass across 13 files; static validation clean; packaged; deployed to local VODKA/VISE.
+- **In-game manual verification pending** (`docs/manual-test-checklist.md`). Native prompt/name-tag/companion/spawn/damage/save-blob behaviour has not yet been observed in a running game by the agent.
 - Public release / licensing matters deferred until before any public release.
 
 ## Agent notes

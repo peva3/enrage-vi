@@ -12,7 +12,7 @@ function Presenter.record_title(record: any, world: any?): string
     return string.format("%s - %s %s of the %s", record.name, record.temper, Data.rank_name(record.rank), faction.name)
 end
 
-function Presenter.record_lines(record: any, world: any?): { string }
+function Presenter.record_lines(record: any, world: any?, hour: number?): { string }
     local faction = Data.faction(record.faction_id)
     local district = Data.district(record.district_id)
     local tier = Data.tier_name(Data.tier_for_hate(record.hate))
@@ -25,18 +25,24 @@ function Presenter.record_lines(record: any, world: any?): { string }
     if #record.scars > 0 then
         lines[#lines + 1] = "Scars: " .. table.concat(record.scars, ", ")
     end
+    local wounds = record.wounds or {}
+    if #wounds > 0 then
+        lines[#lines + 1] = "X-ray: " .. World.wound_summary(record)
+    end
+    local routine = World.routine_for(record, hour or 12)
+    lines[#lines + 1] = string.format("Routine (%s): %s", routine.period, routine.text)
     if record.status ~= "alive" then
         lines[#lines + 1] = "Status: " .. record.status
     end
     return lines
 end
 
-function Presenter.name_card(record: any, world: any): any
+function Presenter.name_card(record: any, world: any, hour: number?): any
     return {
         id = record.id,
         title = record.name,
         subtitle = string.format("%s %s of the %s", record.temper, Data.rank_name(record.rank), Data.faction(record.faction_id).name),
-        lines = Presenter.record_lines(record, world),
+        lines = Presenter.record_lines(record, world, hour),
     }
 end
 
@@ -73,6 +79,10 @@ function Presenter.toast_for_event(ev: any, world: any?): string?
         return string.format("%s slipped away.", ev.record_name or "Your nemesis")
     elseif t == "war_skirmish" then
         return string.format("Gang war: %s was killed.", ev.record_name or "A soldier")
+    elseif t == "camp_raid" then
+        return string.format("Raided %s: +%d supplies, +$%d.", ev.camp_name or "camp", ev.loot_supplies or 0, ev.loot_treasury or 0)
+    elseif t == "camp_captured" then
+        return string.format("%s seized %s.", Data.faction(ev.to_faction_id or "").name, ev.camp_name or "a camp")
     elseif t == "recruit" then
         return string.format("%s rides with you now.", ev.record_name or "A new recruit")
     elseif t == "telegraph" then
@@ -99,6 +109,68 @@ function Presenter.newspaper_text(world: any, district_id: string): string
         lines[#lines + 1] = "  " .. a.text
     end
     return table.concat(lines, "\n")
+end
+
+function Presenter.newspaper_lines(world: any, district_id: string): (string, { string })
+    local paper = world.newspapers[district_id]
+    local district = Data.district(district_id)
+    local title = if paper ~= nil then string.format("THE %s - DAY %d", string.upper(paper.name), paper.day) else string.upper(district.paper)
+    local lines: { string } = {}
+    if paper == nil then
+        lines[1] = "No edition yet."
+        return title, lines
+    end
+    for _, a in ipairs(paper.articles or {}) do
+        lines[#lines + 1] = "> " .. a.headline
+        local text = string.format("  %s", a.text or "")
+        if #text > 86 then
+            -- simple word wrap at ~86 chars
+            local words = string.split(text, " ")
+            local cur = ""
+            for _, w in ipairs(words) do
+                if #cur + #w + 1 > 86 and cur ~= "" then
+                    lines[#lines + 1] = cur
+                    cur = w
+                else
+                    cur = if cur == "" then w else cur .. " " .. w
+                end
+            end
+            if cur ~= "" then
+                lines[#lines + 1] = cur
+            end
+        else
+            lines[#lines + 1] = text
+        end
+    end
+    return title, lines
+end
+
+function Presenter.hierarchy_lines(world: any): { string }
+    local lines: { string } = {}
+    for _, fid in ipairs(world.faction_order or {}) do
+        local f = world.factions[fid]
+        local wars: { string } = {}
+        for _, oid in ipairs(world.faction_order) do
+            if oid ~= fid and World.faction_at_war(world, fid, oid) then
+                wars[#wars + 1] = Data.faction(oid).name
+            end
+        end
+        lines[#lines + 1] = string.format("%s  |  supplies %d  |  $%d%s", f.name, f.supplies, f.treasury, if #wars > 0 then "  |  WAR: " .. table.concat(wars, ", ") else "")
+        for rank = 1, 4 do
+            local ids = (f.roster and f.roster[rank]) or {}
+            if #ids == 0 then
+                lines[#lines + 1] = string.format("  [%s] (vacant)", Data.rank_name(rank))
+            else
+                for _, id in ipairs(ids) do
+                    local r = world.records[id]
+                    if r ~= nil then
+                        lines[#lines + 1] = string.format("  [%s] %s - %s, hate %d (%s)", Data.rank_name(rank), r.name, r.temper, r.hate, Data.tier_name(Data.tier_for_hate(r.hate)))
+                    end
+                end
+            end
+        end
+    end
+    return lines
 end
 
 function Presenter.chronicle_lines(world: any, limit: number?): { string }
@@ -152,6 +224,23 @@ function Presenter.debug_lines(world: any, ctx: any?): { string }
     if c.mission_active then
         lines[#lines + 1] = "MISSION ACTIVE - encounters paused"
     end
+    local camps_total = #(world.camp_order or {})
+    local camps_found = 0
+    for _, cid in ipairs(world.camp_order or {}) do
+        local camp = world.camps[cid]
+        if camp ~= nil and camp.discovered then
+            camps_found += 1
+        end
+    end
+    lines[#lines + 1] = string.format(
+        "Mask: %s | Recruits: %d | Companions: %d | Camps found: %d/%d%s",
+        if world.masked then "ON" else "off",
+        #(world.recruits or {}),
+        c.companions or 0,
+        camps_found,
+        camps_total,
+        if c.prompt_text ~= nil and c.prompt_text ~= "" then " | Prompt: " .. tostring(c.prompt_text) else ""
+    )
     if world.active_encounter ~= nil then
         lines[#lines + 1] = string.format("ACTIVE ENCOUNTER: %s (%s)", world.active_encounter.record_name or world.active_encounter.record_id, world.active_encounter.state or "")
     else
