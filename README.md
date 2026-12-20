@@ -33,6 +33,7 @@ enrage-vi/
     manual-test-checklist.md   in-game VODKA/VISE test steps
     voice-acting.md            existing NPC voice reuse findings + local voice generation scope
     gap-analysis.md            RDR2 -> GTA VI adaptation map, subsystem status and GTA-native remaining gaps
+    phone-app-research.md      in-game iFruit phone app feasibility, integration options, feature/UI plan and style tokens
     test-report.md             offline test + validation evidence
     adr/                       ADR-0001 stack, ADR-0002 record-first identity
   mod/
@@ -84,7 +85,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
 - [docs/architecture.md](docs/architecture.md) — module map, domain model, encounter state machine, persistence, runtime hooks
 - [docs/manual-test-checklist.md](docs/manual-test-checklist.md) — step-by-step in-game verification on VODKA + VISE
 - [docs/voice-acting.md](docs/voice-acting.md) — what NPC voice acting exists, how enRAGE VI reuses it, gaps and the scoped local voice-generation pipeline
-- [docs/gap-analysis.md](docs/gap-analysis.md) — RDR2 enRAGE -> GTA VI adaptation map, current gap by subsystem, what was closed in the depth pass, and GTA VI-native work that can still be done now
+- [docs/gap-analysis.md](docs/gap-analysis.md) - RDR2 enRAGE -> GTA VI adaptation map, current gap by subsystem, what was closed in the depth pass, and GTA VI-native work that can still be done now
+- [docs/phone-app-research.md](docs/phone-app-research.md) - how to add an in-game iFruit phone app with VISE/phone-kit, proposed `GRUDGE` app features and GTA VI phone style tokens
 - [docs/test-report.md](docs/test-report.md) — offline test and static validation evidence
 - [TODO.md](TODO.md) — completed POC work and next slices
 - [PROJECT.md](PROJECT.md) — repository facts for agents

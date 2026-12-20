@@ -51,7 +51,7 @@ GTA VI-specific changes are allowed where the platform requires them (VISE Luau 
 - Sighting geometry and multiple witnesses, masks/outfits beyond the world mask flag, interrogation dialogue camera/animation, burner-message prompts on non-encounter nemeses.
 - Street encounter depth: standoff, shakedown/hold-up, surrender, fistfight, morale and aftermath loot; bar/club/motel/parking-lot encounter types.
 - Optional trauma/kill-cam renderer and body-part injury effects; current wounds are deterministic records/panel text.
-- Phone news app for local news/chronicle (reader panel overlay is in place), radar blips/turf HUD, radio/social feed integration, localisation, settings/content override UI.
+- **In-game iFruit phone app (`GRUDGE`)**: single home-screen tile plus app pages for targets/messages, crews/hideouts, local news/chronicle/memorials, recruits/companions and settings/debug; Phase 1 uses VISE's `PhoneApp` overlay, Phase 2 can use a true handset render target (phone-kit or in-house) for a seamless in-hand screen. Research, options and style tokens are in [`docs/phone-app-research.md`](docs/phone-app-research.md); radar blips/turf HUD, radio/social feed integration, localisation, settings/content override UI remain deferred.
 - Local AI voice generation for conversational gaps (corpus builder, cloning/conversion script, quality gates, custom-clip runtime playback): **scoped in `docs/voice-acting.md`**, not yet built. Existing ambient voice reuse (amplified barks) is implemented.
 - Deeper companion AI: "roll with me" / riding shotgun, entering vehicles, laid-up timer after injury, calling/sending home via phone.
 - Deeper crew wars: drive-by/turf clashes and multi-crew street battles; hideout seizure is already in, territory beyond hideout ownership is not.
@@ -108,4 +108,4 @@ GTA VI-specific changes are allowed where the platform requires them (VISE Luau 
 
 ## Next step
 
-Run `docs/manual-test-checklist.md` in game and report failures/observations. Then choose the next deferred slice from `docs/gap-analysis.md` §4 (recommended: street encounter flow + hideout operations with radar blips, then companion vehicle/laid-up depth, then phone news app/street rep).
+Run `docs/manual-test-checklist.md` in game and report failures/observations. Then choose the next deferred slice from `docs/gap-analysis.md` §4 (recommended: in-world phone app per `docs/phone-app-research.md`, then street encounter flow + hideout operations with radar blips, then companion vehicle/laid-up depth and street rep).

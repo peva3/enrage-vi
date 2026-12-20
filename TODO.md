@@ -53,8 +53,9 @@
 | N3 | ⬜ | Hideout operations as physical places: guards at hideout coordinates, safe/stash objective, multi-step hit, daily stash spots, timed contraband runs (cargo truck, boat, armored van), road checkpoints, radar blips |
 | N4 | ⬜ | District life + recognition: ped-level routine presence at bars/clubs/gyms/marinas/motels/workplaces, multiple witnesses, greet/taunt deeds via interaction target natives, per-district street rep/heat numbers |
 | N5 | ⬜ | Optional trauma/kill-cam and body-part injury debuffs beyond wound records/panel; in-engine custom speech/lip-sync RE |
-| N6 | ⬜ | Radar blips + turf/operation HUD, iFruit phone news app, settings/content overrides, radio/social feed integration, localisation, end-user packaging |
+| N6 | ⬜ | Radar blips + turf/operation HUD, settings/content overrides, radio/social feed integration, localisation, end-user packaging |
 | N7 | ⬜ | Local voice generation pipeline V1–V4 per `docs/voice-acting.md` |
+| N8 | ⬜ | **In-game iFruit phone app (`GRUDGE`)** per `docs/phone-app-research.md`: single VISE home tile + PhoneApp overlay (Phase 1: pulse, targets/messages, crews/hideouts, wire/news/memorials, allies, settings/debug), optional phone-kit handset render target (Phase 2), phone-specific tests + manual checklist |
 
 **Not GTA-native (dropped from backlog):** camping/camp upkeep, trains, stagecoaches, wagons, horse care, frontier towns/saloons/sheriffs, wilderness natural spots, chapter/era/epilogue transitions, RDR2-style night shelling. See `docs/gap-analysis.md` §1.
 

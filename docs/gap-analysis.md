@@ -22,7 +22,7 @@
 | Van der Linde gang, chapters, era, epilogue | **GTA VI story state and mission safety** | Not transferable. Keep the mission-safe gate (`vise.story.is_mission_active`), do not rewrite story chapters or characters. No era/epilogue system. |
 | Children, pen pals, frontier social life | **Phone contacts, crew members, associates, social followers, dependents** | Kin/friends/rivals and crew succession cover the core. Future social links use phone contacts/social feed; no child NPC or pen-pal system. |
 | Rendered bullet-camera X-ray, crippling | **Injury log/forensic panel, scars, gameplay injury effects** | Current wounds/scars/trauma panel are Done; a rendered kill-cam or body-part debuffs are optional polish, not a required enRAGE pillar. |
-| F11 WinForms menu, map icons, weather/music | **F4 VISE menu, F8 overlay, radar blips, phone news app, in-world news/social feed** | F4/F8 and reader panels exist; radar blips, turf/operation HUD and phone news app are future GTA-native presentation work. |
+| F11 WinForms menu, map icons, weather/music | **In-game iFruit phone app (targets, messages, crews/hideouts, news, companions), F4 VISE menu, F8 overlay, radar blips, in-world news/social feed** | F4/F8 and reader panels exist; phone app research/design is in [phone-app-research.md](phone-app-research.md) (VISE tile + `PhoneApp` overlay first, phone-kit handset render target second); radar blips and turf/operation HUD remain future GTA-native presentation work. |
 
 **Explicitly dropped from the backlog as not GTA-natural:** camping and camp upkeep, trains, stagecoaches, wagons, horse care, frontier towns/saloons/sheriffs, wilderness natural spots, chapter/era/epilogue transitions, and RDR2-style night shelling.
 
@@ -70,7 +70,7 @@
 4. **Recognition & street rep** — multiple nearby witnesses, greet/taunt deeds via interaction-target natives, per-district street rep/heat numbers, mask/outfit visuals where host assets allow.
 5. **District life** — spawn/route records to urban routine hotspots (bar, club, gym, marina, motel, workplace) at the right hour; periodic sightings; bar/club/motel/parking-lot encounters.
 6. **Radar blips & turf/operation HUD** — blips for discovered hideouts, active nemesis and operations through VISE `game_ui`/`world_nav`; compact crew turf/operation status overlay.
-7. **Phone news app & content settings** — iFruit phone news feed via `phone_app`/`game_ui.phone` when available (reader panel fallback); settings/content overrides in `vise.storage` or INI/JSON.
+7. **In-game phone app (`GRUDGE`) & content settings** - single iFruit home tile + app covering pulse/targets/messages, crews/hideouts, local news/chronicle/memorials, recruits/companions and settings/debug; VISE `phone_app` overlay is Phase 1, true handset render target via phone-kit or in-house is Phase 2. Research, community findings, feature plan and GTA VI style tokens: [phone-app-research.md](phone-app-research.md). Settings/content overrides in `vise.storage` or INI/JSON.
 8. **Local voice generation (scoped)** — corpus builder, generator, QA gates, `evi_voice` playback + fallback (`docs/voice-acting.md`).
 
 ### Needs host RE, C++ plugin work or authored world assets (not quick)

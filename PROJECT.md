@@ -23,7 +23,7 @@ Private proof-of-concept repository for **enRAGE VI** (working title), a GTA VI 
 ## Layout
 
 - `SCOPE.md`, `README.md`, `PROJECT.md`, `TODO.md` — scoping, overview, repo facts, tracking.
-- `docs/` — architecture, manual test checklist, voice-acting research/scope, GTA VI-native gap analysis vs RDR2 enRAGE, test report, ADRs.
+- `docs/` — architecture, manual test checklist, voice-acting research/scope, in-game phone app research/plan, GTA VI-native gap analysis vs RDR2 enRAGE, test report, ADRs.
 - `mod/enrage_vi.luau` — VISE entry script (runtime wiring + HUD overlay).
 - `mod/lib/evi_*.luau` — 9 modules: data, rng, world, codec, persist, presenter, runtime, speech, json.
 - `mod/tests/*.test.luau` — 19 test files, 37 offline tests.
