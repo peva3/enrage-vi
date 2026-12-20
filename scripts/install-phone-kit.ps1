@@ -1,12 +1,29 @@
 param(
-    [string]$Target = 'C:\Games\GTA-VI\Vodka'
+    [string]$Target = ''
 )
 
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path -Parent $PSScriptRoot
 $version = '0.3.0'
 $url = "https://github.com/dazacode/phone-kit/releases/download/v$version/dazacode.phone-kit-$version.zip"
 $expectedSha = '85332443295f42342b239212cfea98dff1822609f5476ad7ac627c6690140539'
+
+if ([string]::IsNullOrWhiteSpace($Target)) {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    $candidates = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:VODKA_DIR)) { $candidates += $env:VODKA_DIR }
+    if (-not [string]::IsNullOrWhiteSpace($env:LARP_DIR)) { $candidates += $env:LARP_DIR }
+    $candidates += (Join-Path $repoRoot 'Vodka')
+    $candidates += 'C:\Games\GTA-VI\Vodka'
+    foreach ($candidate in $candidates) {
+        if ((Test-Path -LiteralPath (Join-Path $candidate 'vise_core.dll'))) {
+            $Target = $candidate
+            break
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($Target)) {
+        throw "Runner folder not found. Pass -Target `"<folder containing vise_core.dll>`" (for example `"C:\Games\GTA-VI\Vodka`") or set VODKA_DIR / LARP_DIR."
+    }
+}
 
 $pluginsDir = Join-Path $Target 'plugins'
 $hostDir = Join-Path $pluginsDir 'PhoneKit'

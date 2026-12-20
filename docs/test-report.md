@@ -86,7 +86,7 @@ OK: safety validation passed
 
 - VISE v0.9.1 installed into `C:\Games\GTA-VI\Vodka`; `vise-manage.py doctor` → `Status: HEALTHY (23 ok, 0 warnings, 0 errors)`.
 - `scripts\install-phone-kit.ps1` installs phone-kit 0.3.0 into `Vodka` and applies `scripts\patch-phone-kit-input.ps1` to `scripts\phone_kit_runtime.luau`; `scripts\install-to-vodka.ps1` deploys `enrage_vi.luau` + 10 `evi_*.luau` modules to `Vodka\scripts` / `Vodka\scripts\lib` and `mod\phone_app\grudge\*` to `Vodka\scripts\phone_kit\apps\grudge\`; SHA-256 matched after deployment. The installer skips plugin/host copies when the installed bytes already match (so it can run while the game is open).
-- Package: `scripts\package.ps1` produces `dist\enrage-vi-poc.zip` + `.sha256` including the GRUDGE app, phone-kit installer tool, third-party notices, `SAFETY_GUARDRAILS.md` and `RDR2_ENRAGE_COMPATIBILITY.md`; current SHA-256 `fa1d5d328b55b2fe89effc58ab1da7ea744e718ae3e9b152e3a71f6083fe66bc`.
+- Package: `scripts\package.ps1` produces `dist\enrage-vi-v0.1.0-alpha.zip` + `.sha256` including the GRUDGE app, phone-kit and mod installers (`tools\install-phone-kit.ps1`, `tools\install-to-vodka.ps1`, `tools\patch-phone-kit-input.ps1`), `README.md`, `INSTALL.md`, `INSTALL.txt`, `LICENSE`, community/security docs, full `docs\` tree, flat checklist/safety/compatibility copies and third-party notices. The release asset `.sha256` is the source of truth for the archive hash.
 - Negative validator check: injecting `PLAYER::SET_PLAYER_MODEL` into a temp copy of `evi_runtime.luau` failed validation with both an allowlist violation and a forbidden-mutation violation.
 
 ## Live observations so far

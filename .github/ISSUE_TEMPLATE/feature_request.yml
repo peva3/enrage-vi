@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest a GTA VI-native feature or improvement for enRAGE VI
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        enRAGE VI is GTA VI-native: crews, hideouts/operations, product/cash, guards, districts, street memorials, burner messages and "roll with me" belong; RDR2 frontier mechanics (camping, trains, wagons, horses, saloons, frontier towns, epilogue) do not. See `docs/gap-analysis.md` first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or opportunity does this address?
+      description: Describe the gameplay or usability need, not just the implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should enRAGE VI do? Which UI (GRUDGE phone tab, F8/F4 fallback, world behavior) should change?
+    validations:
+      required: true
+  - type: textarea
+    id: gta-fit
+    attributes:
+      label: Why is this GTA VI-native?
+      description: Explain how it fits GTA VI story mode and respects Rockstar's story/missions/characters.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety considerations
+      description: Could it affect missions, cutscenes, random events, saves, vehicles or other mods? How should the safety gate handle it?
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false

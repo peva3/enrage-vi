@@ -1,5 +1,6 @@
 param(
-    [switch]$SkipZip
+    [switch]$SkipZip,
+    [string]$Version = '0.1.0-alpha'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -7,16 +8,22 @@ $repo = Split-Path -Parent $PSScriptRoot
 $mod = Join-Path $repo 'mod'
 $dist = Join-Path $repo 'dist'
 
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    throw 'Version must not be empty.'
+}
+
 $safety = Join-Path $PSScriptRoot 'validate-safety.ps1'
 if (Test-Path -LiteralPath $safety) {
     & $safety
 }
-$stage = Join-Path $dist 'enrage-vi-poc'
+
+$stageName = "enrage-vi-v$Version"
+$stage = Join-Path $dist $stageName
 $scripts = Join-Path $stage 'scripts'
 $lib = Join-Path $scripts 'lib'
 
-if (Test-Path $stage) {
-    Remove-Item -Recurse -Force $stage
+if (Test-Path -LiteralPath $stage) {
+    Remove-Item -Recurse -Force -LiteralPath $stage
 }
 New-Item -ItemType Directory -Force -Path $lib | Out-Null
 
@@ -30,60 +37,138 @@ if (Test-Path -LiteralPath $appSrc) {
     New-Item -ItemType Directory -Force -Path $appDst | Out-Null
     Copy-Item -Path (Join-Path $appSrc '*') -Destination $appDst -Recurse -Force
 }
-Copy-Item -LiteralPath (Join-Path $repo 'README.md') -Destination (Join-Path $stage 'README.md')
-Copy-Item -LiteralPath (Join-Path $repo 'docs\manual-test-checklist.md') -Destination (Join-Path $stage 'MANUAL_TEST_CHECKLIST.md')
-Copy-Item -LiteralPath (Join-Path $repo 'docs\safety-guardrails.md') -Destination (Join-Path $stage 'SAFETY_GUARDRAILS.md')
-Copy-Item -LiteralPath (Join-Path $repo 'docs\rdr2-enrage-compatibility-notes.md') -Destination (Join-Path $stage 'RDR2_ENRAGE_COMPATIBILITY.md')
-Copy-Item -LiteralPath (Join-Path $repo 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $stage 'THIRD_PARTY_NOTICES.md')
+
+$rootDocs = @(
+    'README.md', 'INSTALL.md', 'LICENSE', 'CHANGELOG.md', 'CONTRIBUTING.md',
+    'SECURITY.md', 'CODE_OF_CONDUCT.md', 'SUPPORT.md', 'DEEPDIVE.md',
+    'THIRD_PARTY_NOTICES.md'
+)
+foreach ($doc in $rootDocs) {
+    $src = Join-Path $repo $doc
+    if (Test-Path -LiteralPath $src) {
+        Copy-Item -LiteralPath $src -Destination (Join-Path $stage $doc)
+    }
+}
+foreach ($flat in @(
+    @('docs\manual-test-checklist.md', 'MANUAL_TEST_CHECKLIST.md'),
+    @('docs\safety-guardrails.md', 'SAFETY_GUARDRAILS.md'),
+    @('docs\rdr2-enrage-compatibility-notes.md', 'RDR2_ENRAGE_COMPATIBILITY.md')
+)) {
+    $src = Join-Path $repo $flat[0]
+    if (Test-Path -LiteralPath $src) {
+        Copy-Item -LiteralPath $src -Destination (Join-Path $stage $flat[1])
+    }
+}
+$docsSrc = Join-Path $repo 'docs'
+$docsDst = Join-Path $stage 'docs'
+if (Test-Path -LiteralPath $docsSrc) {
+    New-Item -ItemType Directory -Force -Path $docsDst | Out-Null
+    Copy-Item -Path (Join-Path $docsSrc '*') -Destination $docsDst -Recurse -Force
+}
+
 $thirdPartySrc = Join-Path $repo 'third_party\phone-kit'
 $thirdPartyDst = Join-Path $stage 'third_party\phone-kit'
 if (Test-Path -LiteralPath $thirdPartySrc) {
     New-Item -ItemType Directory -Force -Path $thirdPartyDst | Out-Null
     Copy-Item -Path (Join-Path $thirdPartySrc '*') -Destination $thirdPartyDst -Recurse -Force
 }
+
 $toolsDir = Join-Path $stage 'tools'
 New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-phone-kit.ps1') -Destination (Join-Path $toolsDir 'install-phone-kit.ps1')
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'patch-phone-kit-input.ps1') -Destination (Join-Path $toolsDir 'patch-phone-kit-input.ps1')
+foreach ($tool in @('install-phone-kit.ps1', 'install-to-vodka.ps1', 'patch-phone-kit-input.ps1')) {
+    $src = Join-Path $PSScriptRoot $tool
+    if (Test-Path -LiteralPath $src) {
+        Copy-Item -LiteralPath $src -Destination (Join-Path $toolsDir $tool)
+    }
+}
 
 $installText = @"
-enRAGE VI POC - install into a VISE-enabled VODKA folder
-========================================================
+enRAGE VI v$Version (ALPHA / WORK IN PROGRESS) - install guide
+================================================================
 
-1. Install VISE for VODKA (once), for example with VISE's vise-manage.py:
-   python vise-manage.py install --target "C:\Games\GTA-VI\Vodka" --bundle VISE-Runner-Bundle-0.9.1-windows-x64.zip
-   python vise-manage.py doctor --target "C:\Games\GTA-VI\Vodka"
+Status: loads in game on VODKA 0.8.1 + VISE 0.9.1 and open for testing.
+Back up your Story Mode save before installing. Offline single-player only.
 
-2. Install the phone-kit dependency (required for the GRUDGE phone app):
-   powershell -NoProfile -ExecutionPolicy Bypass -File tools\install-phone-kit.ps1 -Target "C:\Games\GTA-VI\Vodka"
-   This downloads phone-kit 0.3.0 from its official GitHub release, verifies its SHA-256 and copies
-   phone-kit.asi, PhoneKit\phone-kit-host.exe, phone_kit_runtime.luau and the phone-kit SDK into VODKA.
-   See THIRD_PARTY_NOTICES.md and third_party\phone-kit\ for license/notice information.
+WHAT YOU NEED
+- GTA VI Xbox Series build 1.0.2.1 (Story Mode) that you already own.
+- A VISE-enabled runner folder (tested: VODKA 0.8.1 on Windows; VISE also
+  supports larp-family layers): the folder containing vodka.exe/larp runtime,
+  xinput1_4.dll, vise_core.dll, scripts\ and plugins\.
+- VISE 0.9.1 installed in that runner folder:
+  https://github.com/letilav0/VISE  (use vise-manage.py or Install-VISE.cmd;
+  run: python vise-manage.py doctor --target "<RunnerFolder>")
+- phone-kit 0.3.0 for the GRUDGE iFruit phone app (our installer downloads it
+  from its official GitHub release and verifies its SHA-256).
+- Microsoft Edge WebView2 Runtime (usually already present on Windows 11).
+- Windows PowerShell for the .ps1 installers.
 
-3. Copy the scripts from this folder into the VODKA/VISE scripts folder:
-   - scripts\enrage_vi.luau             -> <Vodka>\scripts\enrage_vi.luau
-   - scripts\lib\evi_*.luau             -> <Vodka>\scripts\lib\evi_*.luau
-   - scripts\phone_kit\apps\grudge\*    -> <Vodka>\scripts\phone_kit\apps\grudge\*
-   Do not delete VISE's own scripts\lib files or phone-kit's files (phone_kit_runtime.luau, scripts\phone_kit\sdk\*).
+INSTALL (from this extracted release folder)
+1. Close GTA VI / your runner.
+2. Run the phone-kit installer (installs phone-kit + PS5 input patch):
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools\install-phone-kit.ps1 -Target "C:\path\to\Vodka"
+3. Run the mod deploy script:
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools\install-to-vodka.ps1 -Target "C:\path\to\Vodka"
+   (If you omit -Target, it tries VODKA_DIR / LARP_DIR, .\Vodka and
+    C:\Games\GTA-VI\Vodka.)
+4. Start GTA VI through your runner and load your backed-up Story Mode save.
 
-4. Start GTA VI through VODKA (or its launcher). In game:
-   - Open the phone (D-pad Up), select the GRUDGE tile and press A/Cross.
-   - F8 toggles the enRAGE VI debug overlay.
-   - F4 opens VISE Menu; open "Extensions & Custom Menus" -> "enRAGE VI" for fallback actions.
-   - Before sharing, run the base-game safety checks S1-S9 in MANUAL_TEST_CHECKLIST.md; see SAFETY_GUARDRAILS.md for how the mod stays out of missions, cutscenes and scripted events.
+MANUAL COPY (if you prefer not to run scripts)
+- Copy scripts\enrage_vi.luau -> <RunnerFolder>\scripts\enrage_vi.luau
+- Copy scripts\lib\evi_*.luau -> <RunnerFolder>\scripts\lib\evi_*.luau
+- Copy scripts\phone_kit\apps\grudge\* -> <RunnerFolder>\scripts\phone_kit\apps\grudge\
+- Run tools\install-phone-kit.ps1 to install phone-kit into the same folder.
+  Do not delete VISE's own scripts\lib files or phone-kit runtime/SDK files.
 
-From the repository root, scripts\install-to-vodka.ps1 automates step 3; scripts\install-phone-kit.ps1 automates step 2.
+WHERE FILES GO
+<RunnerFolder>\
+  plugins\phone-kit.asi
+  plugins\PhoneKit\phone-kit-host.exe
+  scripts\enrage_vi.luau
+  scripts\phone_kit_runtime.luau        (from phone-kit installer + patch)
+  scripts\lib\evi_*.luau                (10 modules)
+  scripts\phone_kit\sdk\phone-kit.js
+  scripts\phone_kit\sdk\phone-kit.css
+  scripts\phone_kit\apps\grudge\app.json, index.html, icon.png
+
+COMMON LAUNCHERS AND TOOLS
+- VODKA 0.8.1 (Windows) is the tested runner; its launcher and vodka.exe use
+  the runner folder above.
+- larp / LarpCity-family layers: install VISE into that runner folder first,
+  then pass its folder with -Target. Linux/Proton builds may need VISE's Linux
+  loader steps and manual copies.
+- VISE (required): provides the F4 fallback menu, native bridge and save blobs.
+- phone-kit 0.3.0 (required for GRUDGE): https://github.com/dazacode/phone-kit
+- ViceHook, Kerosene, ViceMenu, VIper Mod Manager, aVIary and Keystone are
+  optional community tools and are NOT required by enRAGE VI. Keep the paths
+  above intact if another manager organizes your mods.
+
+IN GAME
+- D-pad Up opens the phone; focus the GRUDGE tile and press Cross / A.
+- Keyboard fallback in GRUDGE: arrows move, Enter selects, Esc/Backspace backs.
+- Mouse clicking is not forwarded to phone apps.
+- F8 toggles the enRAGE VI debug panel; F4 opens VISE Menu ->
+  Extensions & Custom Menus -> enRAGE VI for fallback actions.
+- Watch <RunnerFolder>\vise.log for [evi] and [phone-kit] lines.
+
+ALPHA NOTES
+- This is a work-in-progress alpha release. Some live checks (PS5 controller
+  navigation in GRUDGE and the full P1-P9 / S1-S9 manual checklist) are still
+  pending. Please report issues using the GitHub issue templates.
+- Never upload game files, saves, VODKA/larp binaries or third-party mod
+  binaries in issues. Keep a save backup outside the game folder.
+- License: MIT (see LICENSE); third-party notices in THIRD_PARTY_NOTICES.md.
 "@
 Set-Content -LiteralPath (Join-Path $stage 'INSTALL.txt') -Value $installText -Encoding ASCII
 
 if (-not $SkipZip) {
-    $zip = Join-Path $dist 'enrage-vi-poc.zip'
-    if (Test-Path $zip) {
-        Remove-Item -Force $zip
+    $zipName = "$stageName.zip"
+    $zip = Join-Path $dist $zipName
+    if (Test-Path -LiteralPath $zip) {
+        Remove-Item -Force -LiteralPath $zip
     }
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
-    $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath (Join-Path $dist 'enrage-vi-poc.zip.sha256') -Value "$hash  enrage-vi-poc.zip" -Encoding ASCII
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath (Join-Path $dist "$zipName.sha256") -Value "$hash  $zipName" -Encoding ASCII
     Write-Host "Packaged $zip"
 } else {
     Write-Host "Staged $stage"

@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Install guide (VODKA/larp, VISE, phone-kit)
+    url: https://github.com/peva3/enrage-vi/blob/main/INSTALL.md
+    about: Required tools, where files go, launchers and troubleshooting.
+  - name: Manual test checklist
+    url: https://github.com/peva3/enrage-vi/blob/main/docs/manual-test-checklist.md
+    about: Smoke tests, GRUDGE P1-P9, safety S1-S9 and feature checks.
+  - name: Safety guardrails and known limits
+    url: https://github.com/peva3/enrage-vi/blob/main/docs/safety-guardrails.md
+    about: How the mod stays out of missions, cutscenes and random events.
+  - name: Releases and changelog
+    url: https://github.com/peva3/enrage-vi/releases
+    about: Download the latest alpha archive and read what changed.

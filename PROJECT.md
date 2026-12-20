@@ -4,12 +4,12 @@
 
 ## What this repository is
 
-Private proof-of-concept repository for **enRAGE VI** (working title), a GTA VI remake of the RDR2 enRAGE living-world / Nemesis system. Story mode only. Guiding principle: keep enRAGE's behavioral design and breadth **adapted in spirit to GTA VI's modern crime sandbox** — gang hideouts/operations instead of camps, crews and turf instead of frontier factions, burner messages instead of telegraphs, street memorials instead of funeral processions, vehicle-era companions; RDR2 frontier mechanics (camping, trains, wagons, horses, saloons, era/epilogue) are not transplanted. Platform changes are made where required.
+Public alpha repository for **enRAGE VI** (`v0.1.0-alpha`), an original GTA VI remake of the RDR2 enRAGE living-world / Nemesis system. Story mode only, MIT-licensed (see `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`). Guiding principle: keep enRAGE's behavioral design and breadth **adapted in spirit to GTA VI's modern crime sandbox** — gang hideouts/operations instead of camps, crews and turf instead of frontier factions, burner messages instead of telegraphs, street memorials instead of funeral processions, vehicle-era companions; RDR2 frontier mechanics (camping, trains, wagons, horses, saloons, era/epilogue) are not transplanted. Platform changes are made where required.
 
 ## Location and boundary
 
 - Local path: `C:\Games\GTA-VI\enrage-vi` (own git repository nested inside the game directory for convenience).
-- GitHub: `peva3/enrage-vi` (private).
+- GitHub: `peva3/enrage-vi` (public alpha; releases at `https://github.com/peva3/enrage-vi/releases`).
 - **Must never be committed here:** GTA VI game files, the `Vodka/` runtime, Anchor instruction files and the parent project's `research/` folder. They stay in the parent directory.
 
 ## Runtime and tooling
@@ -19,11 +19,12 @@ Private proof-of-concept repository for **enRAGE VI** (working title), a GTA VI 
 - Phone app framework: **phone-kit 0.3.0** (third-party, MIT OR Apache-2.0, dazacode/phone-kit) installed into `Vodka\plugins\phone-kit.asi` + `Vodka\plugins\PhoneKit\phone-kit-host.exe` + `Vodka\scripts\phone_kit_runtime.luau` + `Vodka\scripts\phone_kit\sdk\*`; WebView2 Runtime 158+ required (present). Installer: `scripts\install-phone-kit.ps1`; notices in `THIRD_PARTY_NOTICES.md` / `third_party/phone-kit/`.
 - Offline tests: VISE Developer SDK 0.9.1 (`vise-mod-test.exe` + `vise-luau.asi` + `scripts/lib` + `profiles/natives.1.0.2.1.json`). Script: `scripts\run-tests.ps1`.
 - Static validation: VISE `scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check`.
-- Packaging: `scripts\package.ps1` -> `dist\enrage-vi-poc.zip` (gitignored).
+- Packaging: `scripts\package.ps1` -> `dist\enrage-vi-v0.1.0-alpha.zip` + `.sha256` (gitignored).
 
 ## Layout
 
-- `SCOPE.md`, `README.md`, `PROJECT.md`, `TODO.md` — scoping, overview, repo facts, tracking.
+- `SCOPE.md`, `README.md`, `INSTALL.md`, `PROJECT.md`, `TODO.md`, `DEEPDIVE.md`, `CHANGELOG.md` — scoping, overview/FAQ, install guide, repo facts, tracking, system narrative, release history.
+- `LICENSE`, `THIRD_PARTY_NOTICES.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `.github/` — license, third-party notices, contribution/security/community policies and issue/PR templates.
 - `docs/` — architecture, manual test checklist, voice-acting research/scope, in-game phone app research/plan, GTA VI-native gap analysis vs RDR2 enRAGE, test report, ADRs.
 - `mod/enrage_vi.luau` — VISE entry script (runtime wiring + HUD overlay).
 - `mod/lib/evi_*.luau` — 10 modules: data, rng, world, codec, persist, presenter, runtime, phone, speech, json.
@@ -54,8 +55,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
 - **GRUDGE in-game phone app (Tier B) implemented**: phone-kit 0.3.0 handset render target + WebView2 HTML/CSS/JS app (`mod/phone_app/grudge/`) with six tabs (PULSE/TARGETS/CREWS/WIRE/ALLIES/LAB) and original 128x128 icon; `evi_phone.luau` snapshots/actions + queue-poll bridge in `evi_runtime.luau`; shared runtime helpers with F4 menu; host preview and headless DOM checks pass; in-game phone tests P1–P9 pending. `docs/phone-app-research.md` updated.
 - **Base-game safety guardrails implemented**: composite `game_busy` gate (mission/cutscene/fade/no player control/dead player) pauses and cleans up own cast/companions/prompt and suppresses hints/speech/name tags; RDR2 enRAGE-inspired calm windows (3 s load grace, 2.5 s post-busy settle, >200 m jump cleanup + 4 s settle keeping companions, best-effort 15 min story-scene/random-event hold on nearest non-owned mission entity); read-only save fail-safe for unreadable existing blobs until explicit Reset world; ambient eligibility excludes mission/random-event peds, players, non-humans, vehicle peds, own actors and already-fighting/dead peds; player-only damage attribution via `HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY`; vehicle guard defers/blocks spawns; 29-native allowlist validator enforces pure-core isolation, save blob budget, calm markers/options and phone input patch allowlist and runs in tests/packaging (`docs/safety-guardrails.md`, `docs/rdr2-enrage-compatibility-notes.md`, manual checks S1-S9).
 - 48/48 offline tests pass across 23 files; static Luau + safety validation clean (11 files); packaged; deployed to local VODKA/VISE with phone-kit 0.3.0.
-- **In-game manual verification pending** (`docs/manual-test-checklist.md`, starting with phone tests P1–P9). Native prompt/name-tag/companion/spawn/damage/save-blob and phone-tile/render-target/input behaviour have not yet been observed in a running game by the agent.
-- Public release / licensing matters deferred until before any public release.
+- **Public alpha (`v0.1.0-alpha`) released:** repo public, MIT license + community/security docs/issue templates added, versioned release archive with install guide for VODKA/larp, VISE and phone-kit. The mod loads in game and the GRUDGE tile renders on the handset with keyboard navigation observed live; **PS5 controller navigation and the full in-game checklist (P1–P9, S1–S9, native prompt/name-tag/companion/spawn/damage/save-blob behaviour) remain open for alpha testers** (`docs/manual-test-checklist.md`).
 
 ## Agent notes
 

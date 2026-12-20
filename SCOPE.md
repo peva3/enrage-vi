@@ -1,7 +1,7 @@
 # SCOPE — enRAGE VI (working title)
 
-> Status: **Expanded POC + GTA VI-native adaptation + GRUDGE phone app implemented and verified offline; manual in-game test pending** (2026-12-19).
-> Pure proof of concept. Licensing, public-release and other legal matters stay outside this scope until before any public release.
+> Status: **Public alpha `v0.1.0-alpha` (2026-12-19): expanded build + GTA VI-native adaptation + GRUDGE phone app + safety guardrails implemented and verified offline; loads in game, open for testing; full manual in-game checklist pending.**
+> Original source-only mod released under the MIT License (`LICENSE`); no game files, runtime binaries or saves are included. See `SECURITY.md` and `CONTRIBUTING.md` for project policies.
 
 ## Guiding principle
 

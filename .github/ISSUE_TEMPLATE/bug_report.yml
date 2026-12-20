@@ -1,0 +1,94 @@
+name: Bug report
+description: Report a bug, crash or compatibility problem with enRAGE VI
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing the alpha! Please back up your save first, and **never upload game files, save files, VODKA/larp binaries or third-party mod binaries**. Include only the relevant `vise.log` / `phone_kit_host.log` lines.
+  - type: input
+    id: version
+    attributes:
+      label: enRAGE VI version
+      description: Release tag (for example v0.1.0-alpha) or commit SHA.
+      placeholder: v0.1.0-alpha
+    validations:
+      required: true
+  - type: dropdown
+    id: runner
+    attributes:
+      label: Runner / launcher
+      options:
+        - VODKA 0.8.1 (Windows)
+        - larp-family runner (Windows)
+        - larp-family runner (Linux / SteamOS / Proton)
+        - Other / not sure
+    validations:
+      required: true
+  - type: input
+    id: vise
+    attributes:
+      label: VISE version
+      placeholder: "0.9.1"
+    validations:
+      required: true
+  - type: input
+    id: phonekit
+    attributes:
+      label: phone-kit version
+      description: Required for GRUDGE phone app issues; write N/A if not installed.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows, GPU and game build
+      placeholder: Windows 11, RTX 3070, GTA VI Xbox Series 1.0.2.1
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the bug, when it happens, and whether you were in a mission, cutscene, vehicle, phone app, etc.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Load a backed-up save in free roam
+        2. Open the phone with D-pad Up and open GRUDGE
+        3. Select ...
+        4. See error / log line
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste only relevant lines containing [evi], [phone-kit] or Luau errors from vise.log, and phone_kit_host.log if relevant. Redact personal paths if you prefer.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I backed up my save before testing.
+          required: true
+        - label: I did not attach game files, saves, or third-party binaries.
+          required: true
+        - label: I checked the README, INSTALL.md, manual test checklist and existing issues first.
+          required: true

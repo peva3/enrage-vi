@@ -1,6 +1,6 @@
 # Architecture
 
-> Implemented architecture of the enRAGE VI proof of concept (2026-12-19). The pure core has no VISE/game calls; the runtime adapter owns all native, UI and persistence side effects.
+> Implemented architecture of the enRAGE VI public alpha, `v0.1.0-alpha` (2026-12-19). The pure core has no VISE/game calls; the runtime adapter owns all native, UI and persistence side effects.
 
 ## 1. Layers and modules
 
