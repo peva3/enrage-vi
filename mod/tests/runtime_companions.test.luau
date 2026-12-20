@@ -148,3 +148,78 @@ T.test("companions spawn/dismiss, name tags draw and hide, and expanded actions 
     overlay = rt:get_overlay_state()
     T.truthy(overlay.panel ~= nil and #overlay.panel.lines >= 2)
 end)
+
+T.test("pending companion spawns block double calls and are invalidated by cleanup", function()
+    local w = World.new({ seed = 16384, day = 1 })
+    local fid = "vice_beach_crew"
+    local f = w.factions[fid]
+    local rec = w.records[f.roster[3][1]]
+    rec.temper = "Drifter"
+    World.recruit_record(w, rec.id, 1)
+    local pending = {}
+    local state = { busy = false, spawns = 0 }
+    local hooks = {
+        load_saved_text = function() return nil end,
+        save_text = function(_text) return true, nil end,
+        get_player = function() return playerAt(1000.0, -1000.0, 12.0) end,
+        get_hour = function() return 9 end,
+        mission_active = function() return false end,
+        game_busy = function()
+            if state.busy then return true, "cutscene" end
+            return false, nil
+        end,
+        pressed_debug = function() return false end,
+        nearest_ped = function() return nil end,
+        spawn_companion = function(_r, _player, cb)
+            state.spawns += 1
+            pending[#pending + 1] = cb
+            return true
+        end,
+        show_hint = function() end,
+        world_label = function() end,
+        prompt_on = function() return nil end,
+        prompt_pressed = function() return false end,
+        prompt_remove = function() end,
+    }
+    local rt = Runtime.new({
+        hooks = hooks,
+        enable_menu = false,
+        preloaded_world = w,
+        poll_interval = 0.5,
+        save_interval = 99.0,
+        encounter_check_interval = 999.0,
+    })
+    rt:tick(0.1)
+    rt:queue_action("call_recruit")
+    rt:tick(0.1)
+    T.equal(state.spawns, 1)
+    T.equal(#pending, 1)
+    T.truthy(rt.companion_pending[rec.id] == true)
+    T.equal(rt.companions[rec.id], nil)
+
+    -- A second call while the first spawn is still pending must not spawn twice.
+    rt:queue_action("call_recruit")
+    rt:tick(0.1)
+    T.equal(state.spawns, 1)
+
+    -- Busy pause cleans up and invalidates the in-flight callback.
+    state.busy = true
+    rt:tick(0.5)
+    T.equal(next(rt.companion_pending), nil)
+    pending[1]("stale_companion_16", nil)
+    T.equal(rt.companions[rec.id], nil)
+
+    -- After clearing and settling, a fresh call works normally.
+    state.busy = false
+    for _ = 1, 8 do
+        rt:tick(0.5)
+    end
+    rt:queue_action("call_recruit")
+    rt:tick(0.1)
+    T.equal(state.spawns, 2)
+    T.equal(#pending, 2)
+    pending[2]("fresh_companion_16", nil)
+    T.truthy(rt.companions[rec.id] ~= nil)
+    T.equal(rt.companions[rec.id].handle, "fresh_companion_16")
+    T.equal(next(rt.companion_pending), nil)
+end)

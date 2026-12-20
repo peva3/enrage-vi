@@ -191,6 +191,15 @@ T.test("phone actions update messages, interrogation, hideouts, recruits, toggle
     T.equal(badq.ok, false)
     T.truthy(string.find(badq.message, "Unknown question", 1, true) ~= nil)
 
+    -- A hideout id from another district cannot be hit remotely through the
+    -- phone action; only the local district hideout is a valid target.
+    local remote = World.hideout_for_district(w, "downtown")
+    local remote_product = remote.product
+    local _, remote_res = Phone.handle_call(rt, "grudge.action", { { action = "hit_operation", hideout_id = remote.id } })
+    T.equal(remote_res.ok, false)
+    T.truthy(string.find(remote_res.message, "current district", 1, true) ~= nil)
+    T.equal(remote.product, remote_product)
+
     local hideout = World.hideout_for_district(w, "vice_beach")
     local product_before = hideout.product
     local ok3, res3 = Phone.handle_call(rt, "grudge.action", { { action = "hit_operation" } })

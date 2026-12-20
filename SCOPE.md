@@ -1,6 +1,6 @@
 # SCOPE — enRAGE VI (working title)
 
-> Status: **Public alpha `v0.1.0-alpha.2` (2026-12-19): expanded build + GTA VI-native adaptation + GRUDGE phone app + safety guardrails implemented and verified offline; loads in game, open for testing; full manual in-game checklist pending.**
+> Status: **Public alpha `v0.1.0-alpha.3` (2026-12-19): expanded build + GTA VI-native adaptation + GRUDGE phone app + safety guardrails implemented and verified offline; loads in game, open for testing; full manual in-game checklist pending.**
 > Original source-only mod released under the MIT License (`LICENSE`); no game files, runtime binaries or saves are included. See `SECURITY.md` and `CONTRIBUTING.md` for project policies.
 
 ## Guiding principle
@@ -79,7 +79,7 @@ GTA VI-specific changes are allowed where the platform requires them (VISE Luau 
 | D7 | Persistence | Chunked `vise.gameui.save_get/save_set` story-save blobs, compact `EVIW2` codec (schema 2, legacy `EVIW1` decode), `vise.storage` fallback, checksum |
 | D8 | Integration | Standalone core; no ViceNET dependency; uses VISE built-in `npc_director` / `world_nav` / `menu_bridge`; **phone-kit 0.3.0** (MIT OR Apache-2.0) + WebView2 required for the GRUDGE phone app, installed by `scripts/install-phone-kit.ps1` |
 | D9 | Content | Authored Luau data tables in `evi_data.luau` (names, tempers, traits, quirks, trades, faiths, crews, districts, local papers, deeds, life events, needs/goals, agendas, hideouts, interrogation questions) |
-| D10 | Testing | 49 offline tests in 24 files via VISE Mod Test Kit with fake natives + injected runtime hooks; strict static validator; static safety validator (native allowlist, forbidden mutations, pure-core isolation, save budget, calm markers/options, phone patch); phone-kit host preview + headless Edge DOM checks for the phone app; live safety checks S1-S9 in manual checklist |
+| D10 | Testing | 58 offline tests in 24 files via VISE Mod Test Kit with fake natives + injected runtime hooks; strict static validator; static safety validator (native allowlist, forbidden mutations, pure-core isolation, save budget, calm markers/options, phone patch); phone-kit host preview + headless Edge DOM checks for the phone app; live safety checks S1-S9 in manual checklist |
 | D11 | Keys | **F8** toggles debug overlay; **F4** VISE menu for actions; log prefix `[evi]` |
 | D12 | Existing voice reuse | Play GTA VI default ambient contexts on live peds through `PLAY_PED_AMBIENT_SPEECH_NATIVE` + 0x48-byte request; mapping in `Speech.INTERACTIONS`; fallback to hint/overlay text; toggle in F4 menu |
 | D13 | Local voice generation | Scoped, not built: local TTS/voice-cloning + conversion pipeline driven by `voice/manifest.json` and `tools/voice/*.py`; playback via `vise.audio.play_at` with ambient-context fallback; see `docs/voice-acting.md` |
@@ -105,7 +105,7 @@ GTA VI-specific changes are allowed where the platform requires them (VISE Luau 
 | A4 | Escalation across tiers and kindness lowering | Implemented + offline-tested |
 | A5 | Ambush encounter spawns outside mission; cleanup | Runtime flow tested with fake spawn hooks; actual `npc_director` spawn + `TASK_COMBAT_PED` + prompts/companions pending in-game manual test |
 | A6 | Outcomes update record/scar/death propagation | Implemented + offline-tested |
-| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip + legacy decode, gang hideout operations, mask, wounds, routines, prompts, companions, ambient voice request/mapping, minds/agendas/street memorials/crew wars/turf/squads, phone snapshots/actions/queue-poll, safety gate/eligibility/damage attribution/vehicle guard/calm windows/story-scene hold/jump cleanup/read-only save fail-safe | **Pass: 49/49 across 24 files + safety validator**, see `docs/test-report.md` and `docs/safety-guardrails.md`; gap status in `docs/gap-analysis.md` |
+| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip + legacy decode, gang hideout operations, mask, wounds, routines, prompts, companions, ambient voice request/mapping, minds/agendas/street memorials/crew wars/turf/squads, phone snapshots/actions/queue-poll, safety gate/eligibility/damage attribution/vehicle guard/calm windows/story-scene hold/jump cleanup/read-only save fail-safe | **Pass: 58/58 across 24 files + safety validator**, see `docs/test-report.md` and `docs/safety-guardrails.md`; gap status in `docs/gap-analysis.md` |
 | A8 | Written manual demo checklist | `docs/manual-test-checklist.md` written (including GRUDGE phone tests P1-P9 and base-game safety S1-S9); manual run pending |
 | A9 | GRUDGE Tier B phone app loads on the iFruit handset, drives mod actions, closes cleanly | Implemented: phone-kit 0.3.0 installed, app files and Luau bridge deployed, host preview + headless DOM checks pass; **live in-game phone test pending** (P1–P9) |
 

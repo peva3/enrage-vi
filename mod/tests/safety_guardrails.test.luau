@@ -348,3 +348,38 @@ T.test("vehicle guard defers encounters and blocks phone/action spawning until b
     T.equal(r5.ok, false)
     T.truthy(string.find(r5.message, "vehicle", 1, true) ~= nil)
 end)
+
+T.test("masked death of an already-known nemesis kills the record without a witnessed killing deed", function()
+    local w = World.new({ seed = 6061, day = 1 })
+    local state = { busy = false, ambient = "ambient_ped_0001", health = 100, attributed = true, eligible = true, fighting = false, in_vehicle = false, nemesis_spawns = 0, companion_spawns = 0, prompt_removed = 0 }
+    local rt = Runtime.new({
+        hooks = baseHooks(state),
+        enable_menu = false,
+        preloaded_world = w,
+        poll_interval = 0.5,
+        save_interval = 99.0,
+        encounter_check_interval = 999.0,
+    })
+    rt:tick(0.5)
+    T.truthy(rt.tracked ~= nil and rt.tracked.record_id == nil)
+    state.health = 55
+    rt:tick(0.5)
+    local rec = w.records[rt.tracked.record_id]
+    T.truthy(rec ~= nil)
+    T.truthy(rec.hate > 0)
+    rt:queue_action("toggle_mask")
+    rt:tick(0.1)
+    T.equal(w.masked, true)
+    local hate_before = rec.hate
+    local deeds_before = #rec.deeds
+    local wounds_before = #rec.wounds
+    state.health = 0
+    state.dead = true
+    rt:tick(0.5)
+    T.equal(rec.status, "dead")
+    T.equal(w.stats.deaths, 1)
+    T.equal(rec.hate, hate_before)
+    T.equal(#rec.deeds, deeds_before)
+    T.equal(#rec.wounds, wounds_before)
+    T.equal(w.stats.deeds_applied, 1)
+end)

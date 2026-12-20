@@ -602,6 +602,7 @@
   let toastSeq = 0;
   let confirmAction = null;
   let refreshTimer = null;
+  let loadSeq = 0;
 
   function arr(v) {
     if (Array.isArray(v)) return v;
@@ -1114,13 +1115,15 @@
     return v;
   }
 
-  async function loadTab(force) {
-    if (state.busy) return;
+  async function loadTab(force, allowBusy) {
+    if (state.busy && !allowBusy) return;
+    const seq = ++loadSeq;
     try {
       let html = "";
       let key = "";
       if (state.detailId) {
         const t = needObj(await gameCall("grudge.target", state.detailId), "dossier");
+        if (seq !== loadSeq) return;
         state.target = t;
         key = "detail:" + state.detailId + ":" + JSON.stringify(t);
         if (!force && key === state.lastRender) return;
@@ -1128,24 +1131,28 @@
         html = renderTarget(t);
       } else if (state.tab === "pulse") {
         const p = needObj(await gameCall("grudge.pulse"), "pulse");
+        if (seq !== loadSeq) return;
         updateChrome(p);
         key = "pulse:" + JSON.stringify(p);
         if (!force && key === state.lastRender) return;
         html = renderPulse(p);
       } else if (state.tab === "targets") {
         const d = needObj(await gameCall("grudge.targets"), "targets");
+        if (seq !== loadSeq) return;
         state.targets = d;
         key = "targets:" + JSON.stringify(d);
         if (!force && key === state.lastRender) return;
         html = renderTargets(d);
       } else if (state.tab === "crews") {
         const d = needObj(await gameCall("grudge.crews"), "crews");
+        if (seq !== loadSeq) return;
         state.crews = d;
         key = "crews:" + JSON.stringify(d);
         if (!force && key === state.lastRender) return;
         html = renderCrews(d);
       } else if (state.tab === "wire") {
         const d = needObj(await gameCall("grudge.wire", state.wireDistrict || ""), "wire");
+        if (seq !== loadSeq) return;
         state.wire = d;
         if (!state.wireDistrict && d.district_id) state.wireDistrict = d.district_id;
         key = "wire:" + state.wireMode + ":" + JSON.stringify(d);
@@ -1153,12 +1160,14 @@
         html = renderWire(d);
       } else if (state.tab === "allies") {
         const d = needObj(await gameCall("grudge.allies"), "allies");
+        if (seq !== loadSeq) return;
         state.allies = d;
         key = "allies:" + JSON.stringify(d);
         if (!force && key === state.lastRender) return;
         html = renderAllies(d);
       } else if (state.tab === "lab") {
         const s = needObj(await gameCall("grudge.settings"), "settings");
+        if (seq !== loadSeq) return;
         state.settings = s;
         key = "lab:" + JSON.stringify(s);
         if (!force && key === state.lastRender) return;
@@ -1168,13 +1177,22 @@
       setSubtitle(state.detailId ? "Dossier" : (TAB_SUBTITLES[state.tab] || "Street memory"));
       setView(html, key);
     } catch (e) {
-      if (force || !state.connected) {
+      if (seq !== loadSeq) return;
+      const msg = String(e && e.message ? e.message : e);
+      const bridgeDown = !state.connected || /no answer from the game|Phone bridge unavailable/i.test(msg);
+      if (bridgeDown) {
         setBridge(false);
-        if (force) {
-          toast(String(e && e.message ? e.message : e), "warn");
-        }
+        if (force) toast(msg, "warn");
         setSubtitle("Waiting for the game bridge");
         setView(`<div class="g-loading">Waiting for the game bridge...<br><span style="color:var(--dim)">Open GTA VI and the GRUDGE tile from the iFruit home screen.</span></div>`, "offline");
+      } else if (force) {
+        toast(msg, "warn");
+        if (state.detailId) {
+          state.detailId = null;
+          state.target = null;
+          state.lastRender = "";
+          loadTab(true, allowBusy);
+        }
       }
     }
   }
@@ -1207,7 +1225,9 @@
       }
       const wait = ACTION_WAIT[act] || (res && res.ok ? 120 : 0);
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-      await loadTab(true);
+      // loadTab normally ignores calls while an action is in flight; after an
+      // action it must force a refresh so the view reflects the new state now.
+      await loadTab(true, true);
       // Keep the top bar/day fresh, and refresh pulse after world-changing actions.
       try {
         const p = await gameCall("grudge.pulse");
@@ -1218,8 +1238,9 @@
         }
       } catch (_) { /* Chrome refresh is non-critical. */ }
     } catch (e) {
-      setBridge(false);
-      toast(String(e && e.message ? e.message : e), "warn");
+      const msg = String(e && e.message ? e.message : e);
+      if (/no answer from the game|Phone bridge unavailable/i.test(msg)) setBridge(false);
+      toast(msg, "warn");
     } finally {
       state.busy = false;
     }
@@ -1242,8 +1263,8 @@
     }
     if (act === "wire_mode") {
       state.wireMode = data.mode || "local";
-      state.lastRender = "";
-      setView(renderWire(state.wire || {}), "");
+      const cachedKey = state.wire ? "wire:" + state.wireMode + ":" + JSON.stringify(state.wire) : "";
+      setView(renderWire(state.wire || {}), cachedKey);
       setSubtitle(TAB_SUBTITLES.wire);
       // Restore the active mode button focus through the SDK's autofocus fallback.
       const activeMode = view.querySelector('[data-act="wire_mode"].primary');

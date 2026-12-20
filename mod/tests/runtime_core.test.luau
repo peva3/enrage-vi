@@ -52,7 +52,7 @@ T.test("runtime tracks nearest ped, adopts on damage, persists and reloads", fun
     T.equal(rec.source, "ambient")
     T.equal(rec.district_id, "vice_beach")
     T.equal(rec.model, "amp_m_y_test_01")
-    T.equal(rec.temper, Data.TEMPERS[1].id == rec.temper and rec.temper or rec.temper) -- present
+    T.truthy(table.find(Data.TEMPER_ORDER, rec.temper) ~= nil, "temper is a known temper")
     T.truthy(rec.hate >= 7 and rec.hate <= 15) -- Assault 10 scaled by temper
     T.truthy(rt.name_card ~= nil)
     T.truthy(#rt.toasts >= 1)

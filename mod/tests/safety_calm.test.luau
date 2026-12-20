@@ -1,5 +1,6 @@
 local T = require("vise_test")
 local World = require("evi_world")
+local Persist = require("evi_persist")
 local Runtime = require("evi_runtime")
 local Phone = require("evi_phone")
 
@@ -308,4 +309,119 @@ T.test("unreadable saved world runs read-only and is kept until explicit reset",
     T.truthy(type(saved_text) == "string" and #saved_text > 50)
     T.equal(save_count, 1)
     T.truthy(string.find(table.concat(rt.logs, "\n"), "save writes re-enabled", 1, true) ~= nil)
+end)
+
+T.test("a scripted scene appearing mid-encounter aborts it and dismisses companions", function()
+    local w = World.new({ seed = 7788, day = 1 })
+    local fid = "vice_beach_crew"
+    local rec = w.records[w.factions[fid].roster[4][1]]
+    rec.temper = "Drifter"
+    rec.hate = 60
+    local comp_rec = w.records[w.factions[fid].roster[3][1]]
+    comp_rec.temper = "Drifter"
+    World.recruit_record(w, comp_rec.id, 1)
+    local state = { busy = false, ambient = nil, mission_entity = nil, health = 100, attributed = true, eligible = true, fighting = false, in_vehicle = false, nemesis_spawns = 0, companion_spawns = 0, prompt_removed = 0 }
+    local rt = Runtime.new({
+        hooks = baseHooks(state),
+        enable_menu = false,
+        preloaded_world = w,
+        poll_interval = 0.5,
+        save_interval = 99.0,
+        encounter_check_interval = 999.0,
+        settle_seconds = 0.0,
+        jump_settle_seconds = 0.0,
+    })
+    rt:tick(0.5)
+    rt:queue_action("trigger_ambush")
+    rt:tick(0.5)
+    rt:queue_action("call_recruit")
+    rt:tick(0.5)
+    T.truthy(rt.world.active_encounter ~= nil)
+    T.truthy(rt.encounter_handle ~= nil)
+    T.truthy(rt.prompt ~= nil)
+    T.truthy(next(rt.companions) ~= nil)
+
+    state.ambient = "story_ped_0042"
+    state.mission_entity = "story_ped_0042"
+    state.eligible = false
+    rt:tick(0.5)
+    T.equal(rt:_safety_hold(), "story_scene")
+    T.equal(rt.world.active_encounter, nil)
+    T.equal(rt.encounter_handle, nil)
+    T.equal(rt.prompt, nil)
+    T.equal(next(rt.companions), nil)
+    local joined = table.concat(rt.logs, "\n")
+    T.truthy(string.find(joined, "story scene nearby", 1, true) ~= nil)
+    T.truthy(string.find(joined, "dismissed companions", 1, true) ~= nil)
+end)
+
+T.test("refused gameui reads fail safe to read-only mode", function()
+    local state = { busy = false, ambient = nil, health = 100, attributed = true, eligible = true, fighting = false, in_vehicle = false, nemesis_spawns = 0, companion_spawns = 0, prompt_removed = 0 }
+    local sets = {}
+    local refused = {
+        save_get = function(_name) return false, "unavailable" end,
+        save_set = function(name, gen, payload)
+            sets[#sets + 1] = { name = name, gen = gen, payload = payload }
+            return true, nil
+        end,
+    }
+    local hooks1 = baseHooks(state)
+    hooks1.load_saved_text = nil
+    hooks1.save_text = nil
+    local rt1 = Runtime.new({
+        hooks = hooks1,
+        enable_menu = false,
+        gameui = refused,
+        poll_interval = 0.5,
+        save_interval = 99.0,
+        encounter_check_interval = 999.0,
+    })
+    rt1:tick(0.1)
+    T.truthy(rt1.loaded)
+    T.equal(rt1.save_readonly, true)
+    T.truthy(string.find(table.concat(rt1.logs, "\n"), "gameui unavailable", 1, true) ~= nil)
+    local ok, err = rt1:flush_save()
+    T.equal(ok, false)
+    T.equal(err, "save_readonly")
+    T.equal(#sets, 0)
+end)
+
+T.test("gameui save path writes manifest and chunks with the current generation", function()
+    local fresh_sets = {}
+    local fresh = {
+        save_get = function(_name) return 0, nil end,
+        save_set = function(name, gen, payload)
+            fresh_sets[#fresh_sets + 1] = { name = name, gen = gen, payload = payload }
+            return true, nil
+        end,
+    }
+    local state = { busy = false, ambient = nil, health = 100, attributed = true, eligible = true, fighting = false, in_vehicle = false, nemesis_spawns = 0, companion_spawns = 0, prompt_removed = 0 }
+    local hooks2 = baseHooks(state)
+    hooks2.load_saved_text = nil
+    hooks2.save_text = nil
+    local minimal = {
+        schema_version = 2, rng_state = 1, day = 1, next_id = 1, masked = false,
+        record_order = {}, records = {}, faction_order = {}, factions = {},
+        newspapers = {}, chronicle = {}, news_queue = {}, cooldowns = {}, recruits = {},
+        hideouts = {}, hideout_order = {}, memorials = {}, stats = {},
+    }
+    local rt2 = Runtime.new({
+        hooks = hooks2,
+        enable_menu = false,
+        gameui = fresh,
+        preloaded_world = minimal,
+        poll_interval = 0.5,
+        save_interval = 99.0,
+        encounter_check_interval = 999.0,
+    })
+    rt2:tick(0.1)
+    T.equal(rt2.loaded, true)
+    T.equal(rt2.save_readonly, false)
+    local ok2, err2 = rt2:flush_save()
+    T.equal(ok2, true)
+    T.equal(err2, nil)
+    T.truthy(#fresh_sets >= 2)
+    T.equal(fresh_sets[1].name, Persist.BASE_NAME)
+    T.equal(fresh_sets[1].gen, 0)
+    T.truthy(string.find(fresh_sets[1].payload, Persist.MAGIC, 1, true) ~= nil)
 end)

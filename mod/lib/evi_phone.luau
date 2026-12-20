@@ -12,7 +12,7 @@ local Presenter = require("evi_presenter")
 local Phone = {}
 
 Phone.APP_ID = "grudge"
-Phone.VERSION = "0.1.0-alpha.2"
+Phone.VERSION = "0.1.0-alpha.3"
 Phone.MAX_INBOX = 64
 
 local function copy_list(src: { any }?): { any }
@@ -530,6 +530,12 @@ function Phone.action(runtime: any, payload: any): any
         return action_result(true, string.format("%s rolls with you now.", res.record_name or rec.name), "info")
     elseif action == "hit_operation" then
         local hid = payload.hideout_id
+        if type(hid) == "string" then
+            local local_h = local_hideout(runtime)
+            if local_h == nil or local_h.id ~= hid then
+                return action_result(false, "You can only hit the hideout in your current district.", "warn")
+            end
+        end
         local res, err = runtime:_hit_hideout(if type(hid) == "string" then hid else nil)
         if res == nil then
             if err == "no_hideout_in_district" then
@@ -582,6 +588,8 @@ function Phone.action(runtime: any, payload: any): any
         local target: any = nil
         if action == "simulate_assault" then
             target = runtime:_ensure_target_record()
+        elseif type(runtime._tracked_or_top_alive) == "function" then
+            target = runtime:_tracked_or_top_alive()
         else
             target = runtime:_tracked_record() or runtime:_top_alive_record()
         end

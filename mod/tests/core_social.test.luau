@@ -116,6 +116,21 @@ T.test("interrogation reveals leader, stash, plans and grudge", function()
     T.equal(bad, nil)
     T.equal(err, "unknown_question")
     T.truthy(soldier.interrogated)
+
+    -- A malformed/edited save can carry an unknown faction or deed kind;
+    -- interrogation must still answer instead of crashing.
+    local original_faction = soldier.faction_id
+    soldier.faction_id = "ghost_crew"
+    local r5 = World.interrogate(w, soldier.id, "stash", 1)
+    T.truthy(r5 ~= nil and #r5.text > 0)
+    local r6 = World.interrogate(w, soldier.id, "plans", 1)
+    T.truthy(r6 ~= nil and #r6.text > 0)
+    local r7 = World.interrogate(w, soldier.id, "leader", 1)
+    T.truthy(r7 ~= nil and #r7.text > 0)
+    soldier.faction_id = original_faction
+    soldier.deeds[#soldier.deeds + 1] = { kind = "mystery", day = 1, delta = 1 }
+    local r8 = World.interrogate(w, soldier.id, "grudge", 1)
+    T.truthy(r8 ~= nil and string.find(r8.text, "mystery", 1, true) ~= nil)
 end)
 
 T.test("messages can make peace, threaten or pay off a nemesis", function()
@@ -138,6 +153,10 @@ T.test("messages can make peace, threaten or pay off a nemesis", function()
     T.truthy(pay ~= nil)
     T.equal(r.paid_off, true)
     T.truthy(r.hate < 60)
+    -- Threatening a paid-off target breaks the deal and clears the badge state.
+    local threat = World.send_message(w, r.id, "threaten", 7)
+    T.truthy(threat ~= nil)
+    T.equal(r.paid_off, false)
     local bad, err = World.send_message(w, r.id, "bribe", 7)
     T.equal(bad, nil)
     T.equal(err, "unknown_action")
@@ -180,5 +199,82 @@ T.test("recruiting removes a nemesis from the faction and from encounters", func
     T.equal(r.status, "alive")
     T.equal(#w.recruits, 0)
     T.truthy(r.hate <= 10)
+    T.equal(r.rank, 4)
+    for rank = 1, 3 do
+        T.equal(#w.factions[r.faction_id].roster[rank], Data.RANK_TARGETS[rank])
+    end
+end)
+
+T.test("vacancy fill restores a full chain of command even after multiple gaps", function()
+    local w = freshWorld(9999)
+    local fid = "vice_beach_crew"
+    local f = w.factions[fid]
+    -- Simulate an edited/corrupt save with both Leader and Underboss seats open
+    -- and only one lower member available.
+    table.remove(f.roster[1], 1)
+    table.remove(f.roster[2], 1)
+    local extra = f.roster[4][1]
+    table.remove(f.roster[4], 1)
+    f.roster[3] = { extra }
+    w.records[extra].rank = 3
+    f.roster[4] = {}
+    local events = {}
+    World.fill_faction_vacancy(w, fid, 2, events)
+    for rank = 1, 4 do
+        T.equal(#f.roster[rank], Data.RANK_TARGETS[rank], "rank " .. rank .. " filled")
+    end
+    T.truthy(World.faction_leader(w, fid) ~= nil)
+    local seen = {}
+    for rank = 1, 4 do
+        local id = f.roster[rank][1]
+        T.truthy(w.records[id] ~= nil)
+        T.equal(w.records[id].rank, rank)
+        T.truthy(seen[id] == nil, "no duplicate roster member")
+        seen[id] = true
+    end
+end)
+
+T.test("ambient pruning protects active encounter squad allies and refuses growth past the cap", function()
+    local w = freshWorld(4444)
+    local fid = "vice_beach_crew"
+    local main = w.records[w.factions[fid].roster[4][1]]
+    main.temper = "Drifter"
+    main.hate = 85
+    local adopted = {}
+    for _ = 1, Data.MAX_AMBIENT do
+        adopted[#adopted + 1] = World.adopt_ambient(w, { district_id = "vice_beach", day = 1 })
+    end
+    local enc = World.begin_encounter(w, main.id, 1)
+    T.truthy(enc ~= nil and #enc.ally_ids == 2)
+    local protected = {}
+    for _, aid in ipairs(enc.ally_ids) do
+        protected[aid] = true
+        w.records[aid].hate = 0
+    end
+    for _, ar in ipairs(adopted) do
+        if not protected[ar.id] then
+            ar.hate = 90
+        end
+    end
+    local record_count = #w.record_order
+    local replacement = World.adopt_ambient(w, { district_id = "vice_beach", day = 1 })
+    T.truthy(replacement ~= nil)
+    T.equal(#w.record_order, record_count)
+    for _, aid in ipairs(enc.ally_ids) do
+        T.truthy(w.records[aid] ~= nil, "encounter ally was not pruned")
+        T.equal(w.records[aid].status, "alive")
+    end
+    -- If every ambient slot is recruited/active and none can be pruned, refuse
+    -- to grow past the cap instead of exceeding it.
+    World.cancel_encounter(w)
+    for _, id in ipairs(w.record_order) do
+        local r = w.records[id]
+        if r ~= nil and r.source == "ambient" then
+            r.status = "recruited"
+        end
+    end
+    local before = #w.record_order
+    T.equal(World.adopt_ambient(w, { district_id = "vice_beach", day = 1 }), nil)
+    T.equal(#w.record_order, before)
 end)
 

@@ -35,13 +35,6 @@ end
 -- Lookups and small helpers
 -- ---------------------------------------------------------------------------
 
-function World.get_record(world: any, id: string?)
-    if id == nil then
-        return nil
-    end
-    return world.records[id]
-end
-
 function World.alive_count(world: any): number
     local n = 0
     for _, id in ipairs(world.record_order) do
@@ -155,28 +148,6 @@ function World.add_relation(world: any, a_id: string, b_id: string, kind: string
     end
     upsert(a, b_id)
     upsert(b, a_id)
-end
-
-function World.remove_relation(world: any, a_id: string, b_id: string)
-    local a = world.records[a_id]
-    local b = world.records[b_id]
-    if a == nil or b == nil then
-        return
-    end
-    local function drop(rec: any, other_id: string)
-        local rels = rec.relations
-        for i = #rels, 1, -1 do
-            if rels[i].id == other_id then
-                table.remove(rels, i)
-            end
-        end
-    end
-    drop(a, b_id)
-    drop(b, a_id)
-end
-
-function World.faction_of_district(district_id: string): string
-    return Data.district_faction(district_id)
 end
 
 -- ---------------------------------------------------------------------------
@@ -458,12 +429,26 @@ function World.new(opts: any?): any
 end
 
 local function prune_ambient(world: any, protect_id: string?): boolean
-    local active_id = world.active_encounter ~= nil and world.active_encounter.record_id or nil
+    local protected: { [string]: boolean } = {}
+    if protect_id ~= nil then
+        protected[protect_id] = true
+    end
+    local active = world.active_encounter
+    if active ~= nil then
+        if active.record_id ~= nil then
+            protected[active.record_id] = true
+        end
+        -- Squad allies stay alive for the whole encounter, even if they are
+        -- ambient records and would otherwise be the cheapest one to prune.
+        for _, ally_id in ipairs(active.ally_ids or {}) do
+            protected[ally_id] = true
+        end
+    end
     local victim_id: string? = nil
     local victim_score = math.huge
     for _, id in ipairs(world.record_order) do
         local r = world.records[id]
-        if r ~= nil and r.source == "ambient" and id ~= protect_id and id ~= active_id and r.status ~= "recruited" then
+        if r ~= nil and r.source == "ambient" and not protected[id] and r.status ~= "recruited" then
             local score = r.hate + (if r.status == "dead" then -1000 else 0)
             if score < victim_score then
                 victim_score = score
@@ -505,11 +490,9 @@ function World.adopt_ambient(world: any, opts: any): any
     end
     if ambient_count >= Data.MAX_AMBIENT or #world.record_order >= Data.MAX_RECORDS then
         if not prune_ambient(world, nil) then
-            -- Last resort: drop the oldest calm factionless candidate is not allowed;
-            -- simply refuse to grow beyond the hard cap.
-            if #world.record_order >= Data.MAX_RECORDS then
-                return nil
-            end
+            -- No prunable ambient record (for example all ambient slots are
+            -- recruited/active): refuse to grow past the cap.
+            return nil
         end
     end
     local rng = Rng.new(world.rng_state)
@@ -860,18 +843,41 @@ function World.fill_faction_vacancy(world: any, faction_id: string, day: number,
     local rng = Rng.new(world.rng_state + day * 131 + #world.record_order)
     for rank = 1, 3 do
         local target = Data.RANK_TARGETS[rank]
-        while #f.roster[rank] < target and #f.roster[rank + 1] > 0 do
-            local id = table.remove(f.roster[rank + 1], 1)
-            f.roster[rank][#f.roster[rank] + 1] = id
-            local rec = world.records[id]
-            if rec ~= nil then
-                rec.rank = rank
-                rec.promoted_day = day
-                world.stats.promotions += 1
+        while #f.roster[rank] < target do
+            -- Bring up the nearest living member from below; if the whole
+            -- lower chain is empty (corrupt/edited save), seat a fresh member
+            -- so a leader or officer vacancy can never stay open.
+            local donor_rank: number? = nil
+            for lower = rank + 1, 4 do
+                if #f.roster[lower] > 0 then
+                    donor_rank = lower
+                    break
+                end
+            end
+            if donor_rank ~= nil then
+                local id = table.remove(f.roster[donor_rank], 1)
+                f.roster[rank][#f.roster[rank] + 1] = id
+                local rec = world.records[id]
+                if rec ~= nil then
+                    rec.rank = rank
+                    rec.promoted_day = day
+                    world.stats.promotions += 1
+                    local rname = Data.rank_name(rank)
+                    World.add_chronicle(world, "promotion", string.format("%s rises to %s of the %s.", rec.name, rname, f.name), day, rec.id)
+                    World.add_news(world, rec.district_id, string.format("%s promoted to %s", rec.name, rname), string.format("The %s have moved %s up the ladder to %s.", f.name, rec.name, rname), day)
+                    push_event(events, { type = "promotion", record_id = rec.id, faction_id = faction_id, rank = rank, record_name = rec.name })
+                end
+            else
+                local rec = new_record(world, rng, {
+                    faction_id = faction_id,
+                    district_id = f.home,
+                    rank = rank,
+                    source = "faction",
+                })
+                add_to_roster(world, rec)
                 local rname = Data.rank_name(rank)
-                World.add_chronicle(world, "promotion", string.format("%s rises to %s of the %s.", rec.name, rname, f.name), day, rec.id)
-                World.add_news(world, rec.district_id, string.format("%s promoted to %s", rec.name, rname), string.format("The %s have moved %s up the ladder to %s.", f.name, rec.name, rname), day)
-                push_event(events, { type = "promotion", record_id = rec.id, faction_id = faction_id, rank = rank, record_name = rec.name })
+                World.add_chronicle(world, "faction", string.format("%s joins the %s as %s.", rec.name, f.name, rname), day, rec.id)
+                push_event(events, { type = "recruit_new", record_id = rec.id, faction_id = faction_id, record_name = rec.name })
             end
         end
     end
@@ -912,6 +918,7 @@ function World.kill_record(world: any, id: string, cause: string, day: number?):
     end
     if world.active_encounter ~= nil and world.active_encounter.record_id == id then
         world.active_encounter = nil
+        world.stats.encounters_resolved += 1
     end
     local district = Data.district(rec.district_id)
     local cause_text = "at the hands of the player"
@@ -1004,12 +1011,16 @@ function World.interrogate(world: any, target_id: string, question_id: string, d
             text = "There is no leader. Not today."
         end
     elseif question_id == "stash" then
-        text = string.format("The %s moves %d units of product through %s and keeps about $%d in cash.", fdef.name, faction.product, Data.district(fdef.home).name, faction.cash)
+        if faction == nil then
+            text = string.format("The %s keeps its books close. Nobody knows the stash.", fdef.name)
+        else
+            text = string.format("The %s moves %d units of product through %s and keeps about $%d in cash.", fdef.name, faction.product, Data.district(fdef.home).name, faction.cash)
+        end
     elseif question_id == "plans" then
         local targets: { string } = {}
         for _, other_id in ipairs(world.faction_order) do
             if other_id ~= rec.faction_id then
-                local rel = faction.relations[other_id] or 0
+                local rel = if faction ~= nil then (faction.relations[other_id] or 0) else 0
                 if rel <= -40 then
                     targets[#targets + 1] = string.format("%s (%d)", Data.faction(other_id).name, rel)
                 end
@@ -1025,7 +1036,9 @@ function World.interrogate(world: any, target_id: string, question_id: string, d
         if last == nil then
             text = "You have not crossed me yet. Keep it that way."
         else
-            text = string.format("You %s and now I carry a %s grudge. Hate: %d.", Data.deed(last.kind).label:lower(), Data.tier_name(Data.tier_for_hate(rec.hate)):lower(), rec.hate)
+            local deed_def = Data.deed(last.kind)
+            local deed_label = if deed_def ~= nil then deed_def.label else tostring(last.kind)
+            text = string.format("You %s and now I carry a %s grudge. Hate: %d.", deed_label:lower(), Data.tier_name(Data.tier_for_hate(rec.hate)):lower(), rec.hate)
         end
     elseif question_id == "need" then
         text = string.format("I need %s. My goal: %s. Stress: %d out of %d.", rec.need or "money", rec.goal or "climb the ranks", rec.stress or 0, Data.MAX_STRESS)
@@ -1070,6 +1083,7 @@ function World.send_message(world: any, target_id: string, action: string, day: 
         rec.paid_off = true
     else
         rec.truce_until_day = 0
+        rec.paid_off = false
     end
     World.add_chronicle(world, "message", string.format("You sent a message to %s (%s).", rec.name, action), d, rec.id)
     return { type = "message", action = action, record_id = rec.id, record_name = rec.name, event = ev, hate = rec.hate }, nil
@@ -1111,6 +1125,9 @@ function World.release_recruit(world: any, target_id: string, day: number?): (an
     rec.status = "alive"
     rec.hate = math.min(rec.hate, 10)
     rec.last_day = d
+    -- A released recruit rejoins at the bottom of the crew; their old seat
+    -- was already filled by succession when they were recruited.
+    rec.rank = 4
     for i = #world.recruits, 1, -1 do
         if world.recruits[i] == target_id then
             table.remove(world.recruits, i)
@@ -1213,6 +1230,9 @@ function World.resolve_encounter(world: any, outcome: string, day: number?): any
     end
     local rec = world.records[active.record_id]
     local d = day or world.day
+    if outcome ~= "killed" and outcome ~= "survived" and outcome ~= "escaped" and outcome ~= "player_died" and outcome ~= "aborted" then
+        return nil
+    end
     world.active_encounter = nil
     if rec == nil then
         return nil
@@ -1252,8 +1272,6 @@ function World.resolve_encounter(world: any, outcome: string, day: number?): any
         World.add_chronicle(world, "encounter", string.format("%s got the better of you in %s.", rec.name, Data.district(rec.district_id).name), d, rec.id)
     elseif outcome == "aborted" then
         World.add_chronicle(world, "encounter", string.format("%s slipped back into %s.", rec.name, Data.district(rec.district_id).name), d, rec.id)
-    else
-        return nil
     end
     return event
 end
@@ -1510,6 +1528,22 @@ function World.decode(text: string): (any?, string?)
     end
     if data.schema_version ~= Data.SCHEMA_VERSION then
         return nil, string.format("unsupported schema_version %s", tostring(data.schema_version))
+    end
+    -- Keep generated ids ahead of everything already on disk. Older or edited
+    -- saves can carry a low next_id; without this, the next record would reuse
+    -- an existing id and overwrite that person's history.
+    local next_id = tonumber(data.next_id) or 1
+    local max_id = 0
+    for _, id in ipairs(data.record_order or {}) do
+        local digits = string.match(tostring(id), "^n(%d+)$")
+        local n = if digits ~= nil then tonumber(digits) else nil
+        if n ~= nil and n > max_id then
+            max_id = n
+        end
+    end
+    data.next_id = math.max(math.floor(next_id), max_id + 1, 1)
+    if type(data.day) ~= "number" or data.day < 1 then
+        data.day = 1
     end
     return data, nil
 end

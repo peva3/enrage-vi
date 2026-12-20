@@ -8,7 +8,7 @@ branch only. Older alpha builds may not receive fixes.
 
 | Version | Supported |
 | --- | --- |
-| `0.1.0-alpha.2` (latest release) | Yes |
+| `0.1.0-alpha.3` (latest release) | Yes |
 | `main` branch | Yes |
 | Older alpha/pre-release builds | No |
 

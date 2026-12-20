@@ -90,9 +90,7 @@ T.test("chunked persistence saves, loads and detects corruption", function()
     T.equal(bad2, nil)
     T.equal(berr2, "missing_chunk_2")
 
-    -- Empty store.
-    local empty, eerr = Persist.load(api2)
-    -- api2 still has manifest but chunk missing; test a truly empty api.
+    -- Truly empty store.
     local store3 = {}
     local api3 = {
         get = function(name) return store3[name] end,
@@ -107,5 +105,28 @@ T.test("chunked persistence saves, loads and detects corruption", function()
     local hok, herr = Persist.save(api3, huge)
     T.equal(hok, false)
     T.equal(herr, "too_large")
+end)
+
+T.test("decoding a save with a stale next_id never overwrites an existing record", function()
+    local w = World.new({ seed = 2468, day = 1 })
+    local encoded = World.encode(w)
+    local lines = string.split(encoded, "\n")
+    for i, line in ipairs(lines) do
+        if string.sub(line, 1, 5) == "META|" then
+            local parts = string.split(line, "|")
+            parts[5] = "1"
+            lines[i] = table.concat(parts, "|")
+        end
+    end
+    local decoded, err = World.decode(table.concat(lines, "\n"))
+    T.equal(err, nil)
+    T.truthy(decoded.next_id > 32)
+    local old_name = decoded.records["n0001"].name
+    local before = #decoded.record_order
+    local rec = World.adopt_ambient(decoded, { district_id = "vice_beach", day = decoded.day })
+    T.truthy(rec ~= nil)
+    T.truthy(rec.id ~= "n0001")
+    T.equal(decoded.records["n0001"].name, old_name)
+    T.equal(#decoded.record_order, before + 1)
 end)
 

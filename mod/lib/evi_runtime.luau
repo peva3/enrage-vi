@@ -448,6 +448,7 @@ function Runtime.new(opts: any?): any
         encounter_started = 0.0,
         encounter_escape = 0.0,
         encounter_spawn_failed = false,
+        encounter_token = 0,
         spawn_pending = false,
         cast = nil,
         last_encounter_attempt = -100.0,
@@ -457,6 +458,8 @@ function Runtime.new(opts: any?): any
         panel = nil,
         interrogate_index = 0,
         companions = {},
+        companion_pending = {},
+        companion_token = 0,
         companion_cast = nil,
         name_tags_enabled = true,
         speech_enabled = o.speech_enabled ~= false,
@@ -601,18 +604,31 @@ end
 -- Persistence
 -- ---------------------------------------------------------------------------
 
-function Runtime:_gameui_api(): any?
+function Runtime:_gameui_table(): any?
+    -- Tests can inject a fake gameui table through opts.gameui; in game this
+    -- resolves to vise.gameui.
+    if self.opts.gameui ~= nil then
+        return self.opts.gameui
+    end
     local v = (vise :: any)
-    if type(v) ~= "table" or type(v.gameui) ~= "table" then
+    if type(v) == "table" and type(v.gameui) == "table" then
+        return v.gameui
+    end
+    return nil
+end
+
+function Runtime:_gameui_api(): any?
+    local g = self:_gameui_table()
+    if g == nil then
         return nil
     end
-    if type(v.gameui.save_get) ~= "function" or type(v.gameui.save_set) ~= "function" then
+    if type(g.save_get) ~= "function" or type(g.save_set) ~= "function" then
         return nil
     end
     local self_ref = self
     return {
         get = function(name: string): string?
-            local ok, gen, payload, flag = pcall(v.gameui.save_get, name)
+            local ok, gen, payload, flag = pcall(g.save_get, name)
             if not ok or type(gen) ~= "number" then
                 self_ref.save_blob_error = "unavailable"
                 return nil
@@ -640,14 +656,14 @@ function Runtime:_gameui_api(): any?
             end
             local gen = self_ref.save_gen
             if type(gen) ~= "number" then
-                local okg, g = pcall(v.gameui.save_get, Persist.BASE_NAME)
-                if not okg or type(g) ~= "number" then
+                local okg, g2 = pcall(g.save_get, Persist.BASE_NAME)
+                if not okg or type(g2) ~= "number" then
                     return false, "no_generation"
                 end
-                gen = g
+                gen = g2
                 self_ref.save_gen = gen
             end
-            local ok, result, reason = pcall(v.gameui.save_set, name, gen, payload)
+            local ok, result, reason = pcall(g.save_set, name, gen, payload)
             if not ok or result ~= true then
                 return false, tostring(reason or result or "save_set_failed")
             end
@@ -679,15 +695,25 @@ function Runtime:_default_load_text(): string?
         elseif self.save_blob_error == "generation_changed" then
             self.load_problem = "generation_changed"
             self:log("story-save blob read interrupted by a story save load")
+        elseif self.save_blob_error == "unavailable" then
+            -- A refused/unavailable save_get is NOT proof that the blob is
+            -- absent. Never treat it as a fresh save, or a later successful
+            -- read could overwrite the existing world.
+            self.load_problem = "unavailable"
+            self:log("story-save blob read failed: gameui unavailable")
+        elseif self.save_blob_error ~= nil then
+            self.load_problem = tostring(self.save_blob_error)
+            self:log("story-save blob read failed: " .. tostring(self.save_blob_error))
         elseif err ~= nil and err ~= "empty" then
             self.load_problem = tostring(err)
             self:log("story-save blob read failed: " .. tostring(err))
         end
         -- A working gameui bridge is still the backend for writes even on a fresh save.
-        local gen_ok, gen = pcall((vise :: any).gameui.save_get, Persist.BASE_NAME)
-        if gen_ok and type(gen) == "number" then
+        local g = self:_gameui_table()
+        if g ~= nil and type(g.save_get) == "function" and type(g.save_set) == "function" then
             self.save_backend = "gameui"
-            if self.save_gen == nil then
+            local gen_ok, gen = pcall(g.save_get, Persist.BASE_NAME)
+            if gen_ok and type(gen) == "number" and self.save_gen == nil then
                 self.save_gen = gen
             end
             return nil
@@ -713,8 +739,9 @@ function Runtime:_default_save_text(text: string): (boolean, string?)
     if self.save_backend == nil then
         -- Probe lazily without loading an old world into the current one.
         local api = self:_gameui_api()
-        if api ~= nil then
-            local ok, gen = pcall((vise :: any).gameui.save_get, Persist.BASE_NAME)
+        local g = self:_gameui_table()
+        if api ~= nil and g ~= nil and type(g.save_get) == "function" then
+            local ok, gen = pcall(g.save_get, Persist.BASE_NAME)
             if ok and type(gen) == "number" then
                 self.save_backend = "gameui"
                 if self.save_gen == nil then
@@ -786,6 +813,7 @@ function Runtime:_refresh_save_generation(): boolean
     self.story_scene_recent = nil
     self.panel = nil
     self.name_card = nil
+    self.toasts = {}
     self.last_pos = nil
     self.last_hour = nil
     self.last_encounter_attempt = -100.0
@@ -826,6 +854,8 @@ function Runtime:_load_now()
             self.world = world
             self.loaded = true
             self.dirty = false
+            self.load_problem = nil
+            self.save_readonly = false
             self:log(string.format("loaded world: day %d, %d records", world.day, #world.record_order))
             return
         end
@@ -995,6 +1025,14 @@ function Runtime:_tracked_record(): any?
     return self.world.records[self.tracked.record_id]
 end
 
+function Runtime:_tracked_or_top_alive(): any?
+    local rec = self:_tracked_record()
+    if rec ~= nil and rec.status == "alive" then
+        return rec
+    end
+    return self:_top_alive_record()
+end
+
 function Runtime:_is_own_actor(handle: string?): boolean
     if type(handle) ~= "string" or #handle == 0 then
         return false
@@ -1157,6 +1195,9 @@ function Runtime:_poll_scripted_scene()
         end
     end
     self.story_scene = { handle = handle, until_time = self.time + self.story_scene_seconds }
+    -- A scripted scene that appears while an encounter or companions are live
+    -- gets the same pause treatment as a mission/cutscene.
+    self:_enter_safety_pause()
     self.tracked = nil
     self.name_card = nil
     self:log(string.format(
@@ -1195,7 +1236,7 @@ function Runtime:_enter_safety_pause(dismiss_companions: boolean?)
         self:_finish_encounter("aborted")
     end
     self:_cleanup_encounter_actors()
-    local has_companions = self.companion_cast ~= nil or next(self.companions or {}) ~= nil
+    local has_companions = self.companion_cast ~= nil or next(self.companions or {}) ~= nil or next(self.companion_pending or {}) ~= nil
     if has_companions and dismiss_companions ~= false then
         self:_cleanup_companions()
         self:log("safety gate: dismissed companions for mission/cutscene")
@@ -1384,7 +1425,7 @@ function Runtime:_action_show_hierarchy()
 end
 
 function Runtime:_action_show_xray()
-    local rec = self:_tracked_record() or self:_top_alive_record()
+    local rec = self:_tracked_or_top_alive()
     if rec == nil then
         self:_toast("No nemesis to examine.", "warn")
         return
@@ -1591,36 +1632,51 @@ function Runtime:_call_recruit(record_id: string?): boolean
         return false
     end
     for _, rid in ipairs(self.world.recruits or {}) do
-        if (record_id == nil or rid == record_id) and self.companions[rid] == nil then
+        if (record_id == nil or rid == record_id) and self.companions[rid] == nil and not self.companion_pending[rid] then
             local rec = self.world.records[rid]
             if rec ~= nil then
+                local token = self.companion_token
                 local function on_ready(ped: string?, err: string?)
+                    if token ~= self.companion_token then
+                        return
+                    end
+                    self.companion_pending[rid] = nil
                     if ped ~= nil then
+                        if self.companions[rid] ~= nil then
+                            return
+                        end
+                        local live = self.world ~= nil and self.world.records[rid] or nil
+                        if live == nil or live.status ~= "recruited" then
+                            self:log("companion spawn ignored: recruit no longer active")
+                            return
+                        end
                         self.companions[rid] = { record_id = rid, handle = ped }
                         if type(self.hooks.spawn_companion) == "function" then
                             self:_speak(ped, "recruit_spawn")
                         end
-                        self:_toast(string.format("%s joins you.", rec.name), "info")
-                        self:_hint("RECRUIT", string.format("%s is rolling with you.", rec.name))
-                        self:log("companion spawned: " .. rec.name)
+                        self:_toast(string.format("%s joins you.", live.name), "info")
+                        self:_hint("RECRUIT", string.format("%s is rolling with you.", live.name))
+                        self:log("companion spawned: " .. live.name)
                         self.dirty = true
                     else
                         self:_toast(string.format("Could not call %s.", rec.name), "warn")
                         self:log("companion spawn failed: " .. tostring(err))
                     end
                 end
+                self.companion_pending[rid] = true
                 if type(self.hooks.spawn_companion) == "function" then
                     local ok, accepted, err = pcall(self.hooks.spawn_companion, rec, self.player, on_ready)
                     if ok and accepted ~= false then
                         return true
                     end
+                    self.companion_pending[rid] = nil
                     self:log("companion hook failed: " .. tostring(err or accepted))
                     return false
                 end
                 if self.player ~= nil then
                     local ok, accepted, err = pcall(function()
                         return self:_default_spawn_companion(rec, self.player, function(ped: string?, spawn_err: string?)
-                            if ped ~= nil then
+                            if ped ~= nil and token == self.companion_token then
                                 self:_speak(ped, "recruit_spawn")
                             end
                             on_ready(ped, spawn_err)
@@ -1629,9 +1685,11 @@ function Runtime:_call_recruit(record_id: string?): boolean
                     if ok and accepted == true then
                         return true
                     end
+                    self.companion_pending[rid] = nil
                     self:log("default companion spawn failed: " .. tostring(err or accepted))
                     return false
                 end
+                self.companion_pending[rid] = nil
             end
         end
     end
@@ -1667,6 +1725,8 @@ function Runtime:_poll_companions()
 end
 
 function Runtime:_cleanup_companions()
+    self.companion_token += 1
+    self.companion_pending = {}
     if self.companion_cast ~= nil then
         pcall(function()
             self.companion_cast:cleanup("delete")
@@ -1816,10 +1876,10 @@ function Runtime:_process_actions()
             local rec = self:_ensure_target_record()
             self:_apply_deed_to_record(rec, "assault")
         elseif name == "simulate_kill" then
-            local rec = self:_tracked_record() or self:_top_alive_record()
+            local rec = self:_tracked_or_top_alive()
             self:_apply_deed_to_record(rec, "killing")
         elseif name == "simulate_kindness" then
-            local rec = self:_tracked_record() or self:_top_alive_record()
+            local rec = self:_tracked_or_top_alive()
             self:_apply_deed_to_record(rec, "kindness")
         elseif name == "trigger_ambush" then
             if self.world.active_encounter ~= nil then
@@ -1853,7 +1913,7 @@ function Runtime:_process_actions()
         elseif name == "advance_day" then
             self:_advance_day()
         elseif name == "interrogate" then
-            local rec = self:_tracked_record() or self:_top_alive_record()
+            local rec = self:_tracked_or_top_alive()
             if rec ~= nil then
                 self:_interrogate_record(rec, nil)
             else
@@ -1941,6 +2001,7 @@ end
 -- ---------------------------------------------------------------------------
 
 function Runtime:_cleanup_encounter_actors()
+    self.encounter_token += 1
     if self.cast ~= nil then
         pcall(function()
             self.cast:cleanup("delete")
@@ -1954,6 +2015,27 @@ function Runtime:_cleanup_encounter_actors()
     self.encounter_spawn_failed = false
     self.spawn_pending = false
     self.encounter_escape = 0.0
+end
+
+-- The world can end an encounter on its own (simulate_kill, advance_day war
+-- skirmish, direct World calls). Keep runtime actors in lockstep with the
+-- world state so a later encounter cannot orphan the previous cast.
+function Runtime:_reconcile_encounter_state()
+    if self.world == nil then
+        return
+    end
+    local active = self.world.active_encounter
+    if active == nil then
+        if self.cast ~= nil or self.encounter_handle ~= nil or self.spawn_pending or next(self.encounter_ally_handles or {}) ~= nil then
+            self:_cleanup_encounter_actors()
+        end
+        return
+    end
+    local rec = self.world.records[active.record_id]
+    if rec == nil or rec.status ~= "alive" then
+        self.world.active_encounter = nil
+        self:_cleanup_encounter_actors()
+    end
 end
 
 function Runtime:_default_spawn_ally(ally: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
@@ -2013,13 +2095,17 @@ function Runtime:_spawn_encounter_allies_if_needed()
         return
     end
     local main_rec = self.world.records[active.record_id]
+    if main_rec == nil then
+        return
+    end
+    local token = self.encounter_token
     for _, aid in ipairs(ally_ids) do
         local ally = self.world.records[aid]
         if ally ~= nil and ally.status == "alive" then
             local main_id = active.record_id
             local function on_ally(handle: string?, err: string?)
                 if handle ~= nil then
-                    if self.world.active_encounter ~= nil and self.world.active_encounter.record_id == main_id then
+                    if token == self.encounter_token and self.world.active_encounter ~= nil and self.world.active_encounter.record_id == main_id then
                         self.encounter_ally_handles[aid] = handle
                         self:log(string.format("encounter ally spawned: %s (%s)", ally.name, aid))
                         self:_speak(handle, "encounter_start")
@@ -2109,6 +2195,8 @@ function Runtime:_start_encounter(record_id: string): boolean
     if started == nil then
         return false
     end
+    self.encounter_token += 1
+    local token = self.encounter_token
     self.encounter_handle = nil
     self.encounter_ally_handles = {}
     self.encounter_allies_started = false
@@ -2124,6 +2212,9 @@ function Runtime:_start_encounter(record_id: string): boolean
     self:log(string.format("encounter started: %s (%s) in %s", rec.name, rec.id, rec.district_id))
 
     local function on_ready(ped: string?, err: string?)
+        if token ~= self.encounter_token then
+            return
+        end
         if not self.spawn_pending and self.world.active_encounter == nil then
             return
         end
@@ -2194,9 +2285,10 @@ function Runtime:_finish_encounter(outcome: string): any?
 end
 
 function Runtime:_poll_encounter(step: number)
+    self:_reconcile_encounter_state()
     local active = self.world.active_encounter
     if active ~= nil then
-        if self.game_busy or self.mission_active then
+        if self.game_busy or self.mission_active or self.story_scene ~= nil then
             self:_finish_encounter("aborted")
             return
         end
@@ -2379,15 +2471,27 @@ function Runtime:_poll_ambient(_step: number)
             rec = self:_adopt_tracked_ped(tracked.handle)
         end
         if rec ~= nil then
-            local ev = World.apply_deed(self.world, { kind = "killing", target_id = rec.id, day = self.world.day, witness = true })
-            if ev ~= nil then
-                self.dirty = true
-                self:_toast(Presenter.toast_for_event(ev, self.world), "danger")
-                self:_show_name_card(self.world.records[rec.id])
-                self:log(string.format("game deed killing -> %s", rec.name))
-            elseif self.world.masked then
-                self:_toast("Masked: no witness saw your face.", "warn")
-                self:log("masked: killing deed ignored")
+            if self.world.masked and rec.status == "alive" then
+                -- Already-known people stay dead even when the face is hidden;
+                -- only the witnessed killing deed (hate/wounds) is suppressed.
+                local death = World.kill_record(self.world, rec.id, "player", self.world.day)
+                if death ~= nil then
+                    self.dirty = true
+                    self:_toast(Presenter.toast_for_event(death, self.world), "danger")
+                    self:_show_name_card(self.world.records[rec.id])
+                    self:log(string.format("masked: %s died; killing deed ignored", rec.name))
+                end
+            else
+                local ev = World.apply_deed(self.world, { kind = "killing", target_id = rec.id, day = self.world.day, witness = true })
+                if ev ~= nil then
+                    self.dirty = true
+                    self:_toast(Presenter.toast_for_event(ev, self.world), "danger")
+                    self:_show_name_card(self.world.records[rec.id])
+                    self:log(string.format("game deed killing -> %s", rec.name))
+                elseif self.world.masked then
+                    self:_toast("Masked: no witness saw your face.", "warn")
+                    self:log("masked: killing deed ignored")
+                end
             end
         end
     end
@@ -2522,6 +2626,7 @@ function Runtime:tick(dt: number)
     local phone_emit = if type(self.hooks.phone_emit) == "function" then self.hooks.phone_emit else nil
     Phone.poll(self, phone_emit)
     self:_process_actions()
+    self:_reconcile_encounter_state()
     if self.cast ~= nil then
         pcall(function()
             self.cast:tick(step)

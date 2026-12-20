@@ -98,12 +98,4 @@ function Persist.load(api: any): (string?, string?)
     return text, nil
 end
 
-function Persist.clear(api: any, previous_count: number?)
-    api.set(Persist.BASE_NAME, nil)
-    local n = previous_count or Persist.MAX_CHUNKS
-    for i = 1, n do
-        api.set(Persist.chunk_name(i), nil)
-    end
-end
-
 return Persist

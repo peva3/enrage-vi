@@ -87,8 +87,10 @@ Automatic encounters are deferred while `PED::IS_PED_IN_ANY_VEHICLE(playerPed, f
 
 - Spawns go through `npc_director` with `mission_entity = true` and are tracked by our own `Director` instances.
 - Cleanup uses `Director:cleanup("delete")`, which claims/deletes only handles tracked by that director.
-- Encounter cleanup runs on resolution, abort, busy gate, reset, reload and script unload.
-- Companion cleanup runs on dismiss, busy gate, reset, reload and script unload.
+- Encounter cleanup runs on resolution, abort, world-side kill/reconcile, busy gate, story-scene hold, reset, reload and script unload.
+- Companion cleanup runs on dismiss, busy gate, story-scene hold, reset, reload and script unload.
+- Async spawn callbacks carry a generation token; a late callback from an aborted encounter or cleaned-up companion spawn is ignored, and pending companion spawns block duplicate call actions.
+- A scripted-scene hold discovered while an encounter or companions are live aborts the encounter, removes the prompt and dismisses companions just like the busy gate.
 - Native hints are never written during busy states, so a mission tutorial hint cannot be overwritten.
 - F8 debug overlay remains off by default; the bottom-left persistent F8 hint was removed.
 
@@ -102,8 +104,8 @@ The story-save payload uses VISE save blobs with one manifest plus chunks. `evi_
 
 Saves are written only while dirty, at most every 2 s, plus on cleanup. Learning from enRAGE 0.9.7.1's "unknown save could wipe nemeses" fix:
 
-- A genuinely absent manifest (`empty`) means a fresh save: a new world is created and saved normally.
-- If a blob **exists but cannot be read** (VISE returns `"not_read"`, bad manifest, missing chunk, length/checksum mismatch, read error) or the decoded world is rejected, the runtime creates a fresh world in memory but enters **read-only mode** (`save_readonly`, log `saved world unreadable (...); running read-only so the existing save is not overwritten`). Auto-save and `flush_save()` refuse to write (`save_readonly`), and F8 shows `SAVE READ-ONLY`.
+- A genuinely absent manifest (`empty`: `save_get` answers with a valid generation and `nil` payload) means a fresh save: a new world is created and saved normally.
+- If a blob **exists but cannot be read** (VISE returns `"not_read"`, a `save_get` refusal / `"unavailable"` answer, bad manifest, missing chunk, length/checksum mismatch, read error) or the decoded world is rejected, the runtime creates a fresh world in memory but enters **read-only mode** (`save_readonly`, log `saved world unreadable (...); running read-only so the existing save is not overwritten`). A refused `save_get` is never treated as proof that the blob is absent. Auto-save and `flush_save()` refuse to write (`save_readonly`), and F8 shows `SAVE READ-ONLY`.
 - Only an explicit **Reset world** action clears read-only mode and logs `world reset: save writes re-enabled`; the old blobs are then overwritten by the fresh world on the next save.
 - **Save switching:** VISE increments the blob generation each time a story save loads. The runtime polls the generation and, on change, logs `story save changed (generation X -> Y): reloading world`, cleans up old-save actors, settles for 3 s and loads the new save's own world (fresh or read-only as appropriate) instead of writing the old world with a stale generation.
 - Storage fallback (`vise.storage` world text) uses the same rule: a decode failure triggers read-only; only a missing value is treated as a fresh save. A gameui write failure is reported (`gameui_save_failed`) instead of being silently mirrored to storage where the next load would ignore it.
@@ -131,11 +133,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\validate-safety.ps1
 It is also wired into:
 
 - `scripts/run-tests.ps1` — runs after the offline test suite; a safety failure fails the test command.
-- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.2.zip` if safety validation fails.
+- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.3.zip` if safety validation fails.
 
 ## Automated safety tests
 
-`mod/tests/safety_guardrails.test.luau` (4 tests) and `mod/tests/safety_calm.test.luau` (4 tests) add 8 offline safety tests:
+`mod/tests/safety_guardrails.test.luau` (5 tests) and `mod/tests/safety_calm.test.luau` (7 tests) add 12 offline safety tests:
 
 1. Busy gate aborts active encounter, deletes our cast/companions, removes prompt, suppresses hints/adoption, blocks spawning/targeting actions, logs transitions, and resumes after clear and settle.
 2. Ambient guard excludes mission entities, own companions, vehicles, already-fighting peds and peds that become mission entities while tracked.
@@ -145,8 +147,12 @@ It is also wired into:
 6. Scripted-scene hold follows a non-owned mission entity after a cutscene, blocks spawns/phone actions and adoption, releases when the ped leaves, and does not log deeds for it.
 7. Fast-travel jump clears an active encounter, prompt and tracking while keeping companions, starts settle and blocks spawning until it ends.
 8. An unreadable saved world enters read-only mode, auto-save and `flush_save()` refuse to write, F8 shows `SAVE READ-ONLY`, and Reset world explicitly re-enables saves.
+9. Masked death of an already-known nemesis kills the record and records the death without adding a witnessed killing deed, wounds or hate.
+10. A scripted scene appearing mid-encounter aborts the encounter, clears handles/prompt and dismisses companions.
+11. A refused `save_get` (`unavailable`) enters read-only mode and never writes; a genuinely empty gameui save still writes manifest + chunks with the current generation.
+12. Stale encounter/companion spawn callbacks from an aborted or cleaned-up spawn are ignored, and a pending companion spawn blocks duplicate calls.
 
-Existing runtime tests continue to cover mission abort, encounter cleanup, prompts, companions, speech and persistence, including encounter deferral during the post-mission settle window.
+Existing runtime tests continue to cover mission abort, encounter cleanup, prompts, companions, speech and persistence, including encounter deferral during the post-mission settle window and world-side encounter reconciliation.
 
 ## Live verification checklist
 

@@ -8,9 +8,58 @@ While the project is in `0.x`, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
-### Added
+- Nothing yet since `0.1.0-alpha.3`.
 
-- Nothing yet since `0.1.0-alpha.2`.
+## [0.1.0-alpha.3] - 2026-12-19
+
+Third hardening sweep. Published as a normal Latest GitHub release with the
+versioned zip + `.sha256` assets.
+
+### Fixed
+
+- **Refused save reads fail safe:** a `save_get` refusal (`unavailable`) is no
+  longer mistaken for a genuinely empty save. Any read error on the gameui
+  backend now enters read-only mode so a later successful read cannot overwrite
+  an existing world; a real empty save (`gen, nil`) still creates and writes a
+  fresh world normally.
+- **Scripted scenes pause live actors:** when a scripted-scene/mission-entity
+  hold starts while an encounter or companions are active, the runtime now
+  aborts the encounter, cleans up its cast/prompt and dismisses companions just
+  like the mission/cutscene busy gate.
+- **Stale async spawn callbacks:** encounter and companion spawn callbacks now
+  carry a generation token. A late callback from an aborted encounter or a
+  cleaned-up companion spawn is ignored instead of attaching the wrong ped to a
+  newer encounter/companion slot. Pending companion spawns also block duplicate
+  call actions while the first spawn is still in flight.
+- **Encounter/world reconcile:** world-side deaths or changes that end an active
+  encounter clean up runtime actors/handles/prompts; a world-side kill of the
+  encounter target now counts as a resolved encounter. `resolve_encounter`
+  rejects unknown outcomes without clearing the active encounter.
+- **Ambient roster protection:** ambient pruning now protects active encounter
+  squad allies (not just the target), and refuses to grow past the ambient cap
+  when no ambient record is prunable instead of exceeding it.
+- **Roster/vacancy robustness:** released recruits rejoin at Soldier rank, and
+  crew vacancy filling restores a full chain of command even when multiple
+  seats are open in an edited/corrupt save.
+- **Masked deaths of known nemeses:** an already-adopted record killed while
+  masked now dies (and schedules its memorial) instead of staying alive; only
+  the witnessed killing deed, wounds and hate change are suppressed.
+- **Decoded saves keep ids unique:** `World.decode` bumps a stale `next_id`
+  past the highest existing `nNNNN` record id so a new record can never
+  overwrite an existing person's history.
+- **Interrogation resilience:** missing faction data or an unknown deed kind
+  from an edited save no longer crashes `stash`/`plans`/`grudge` answers.
+- **Message state:** threatening a paid-off target breaks the deal and clears
+  `paid_off`. Simulated/menu kill and kindness actions fall back to the top
+  living nemesis when the tracked one is dead; X-ray does the same.
+- **GRUDGE phone app:** action refreshes force a view update (`loadTab(true, true)`),
+  stale async tab/detail responses cannot overwrite newer views, non-bridge
+  errors (such as a stale target "not found") no longer show the offline bridge
+  screen, and switching Wire modes no longer loses focus on the next polling
+  render. `hit_operation` only accepts the hideout in the player's current
+  district.
+- **Cleanups:** removed dead `Persist.clear`/unused helpers, fixed a vacuous
+  runtime-core assertion and updated tests (58 offline tests across 24 files).
 
 ## [0.1.0-alpha.2] - 2026-12-19
 
@@ -113,7 +162,8 @@ checks) are still being verified.
 - Saves are per-save VISE blobs; back up your save before testing. No game
   files, runtime binaries or saves are distributed in this repository.
 
-[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.3...HEAD
+[0.1.0-alpha.3]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.1
 [0.1.0-alpha]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha

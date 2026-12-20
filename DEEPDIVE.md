@@ -28,7 +28,7 @@ docs/                         architecture, safety, research, checklist, test re
 - **Pure core stays pure.** `evi_world`, `evi_data`, `evi_rng`, `evi_codec`,
   `evi_persist`, `evi_presenter`, `evi_speech` and `evi_json` contain the
   deterministic simulation, codec, presenter and persistence logic with no
-  VISE/game calls. This is why 49 tests can run offline in a few seconds and
+  VISE/game calls. This is why 58 tests can run offline in a few seconds and
   why the safety validator can mechanically forbid game access in the core.
 - **Runtime owns every side effect.** `evi_runtime.luau` wraps every game native
   in a single guarded `native.call` helper, validates handles, catches errors

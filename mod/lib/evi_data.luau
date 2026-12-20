@@ -389,15 +389,6 @@ function Data.temper(id: string?)
     return Data.TEMPERS[7]
 end
 
-function Data.trait_by_id(id: string)
-    for _, t in ipairs(Data.TRAITS) do
-        if t.id == id then
-            return t
-        end
-    end
-    return Data.TRAITS[1]
-end
-
 function Data.faction(id: string?)
     if id ~= nil and id ~= "" then
         local f = Data.FACTION_BY_ID[id]
@@ -436,10 +427,6 @@ function Data.nearest_district(x: number, y: number): string
         end
     end
     return best_id
-end
-
-function Data.nearest_district_name(x: number, y: number): string
-    return Data.district(Data.nearest_district(x, y)).name
 end
 
 function Data.tier_for_hate(hate: number): string

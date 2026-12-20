@@ -32,6 +32,9 @@ T.test("encounter selection respects district, mission flag, hate, truce and coo
     T.equal(World.select_encounter(w, { day = 10, district_id = rec.district_id, in_mission = false, encounters_enabled = false }), nil)
     T.truthy(World.begin_encounter(w, rec.id, 10) ~= nil)
     T.equal(World.select_encounter(w, ctx), nil, "only one active encounter")
+    -- An unknown outcome is rejected without clearing the active encounter.
+    T.equal(World.resolve_encounter(w, "bogus", 10), nil)
+    T.truthy(w.active_encounter ~= nil)
     local ev = World.resolve_encounter(w, "survived", 10)
     T.truthy(ev ~= nil)
     T.equal(ev.outcome, "survived")
@@ -84,5 +87,12 @@ T.test("encounter outcomes killed, escaped, player_died and aborted update recor
     T.equal(ra.hate, ha)
     T.equal(ra.status, "alive")
     T.equal(wa.active_encounter, nil)
+
+    -- A world-side kill (debug/war skirmish) also resolves the active encounter.
+    local wk2, rk2 = setup(1005)
+    local resolved_before = wk2.stats.encounters_resolved
+    World.kill_record(wk2, rk2.id, "faction_war", 1)
+    T.equal(wk2.active_encounter, nil)
+    T.equal(wk2.stats.encounters_resolved, resolved_before + 1)
 end)
 
