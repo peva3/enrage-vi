@@ -7,6 +7,7 @@ local Data = require("evi_data")
 local World = require("evi_world")
 local Presenter = require("evi_presenter")
 local Persist = require("evi_persist")
+local Speech = require("evi_speech")
 
 local ok_director, NpcDirector = pcall(require, "npc_director")
 if not ok_director then
@@ -228,6 +229,19 @@ local function make_default_hooks(self: any): any
                 native_call("PED::SET_PED_RELATIONSHIP_GROUP_HASH", "h,u32->", ped, player_group)
             end
         end,
+        play_speech = function(ped: string, context_hash: number, force_id: number): boolean
+            if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
+                return false
+            end
+            if type(ped) ~= "string" or #ped ~= 16 then
+                return false
+            end
+            local req = Speech.build_request(context_hash, force_id, Speech.VARIATION_ANY)
+            local ok, result = pcall(function()
+                return vise.native.call("AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE", "h,buf->b", ped, req)
+            end)
+            return ok and (result == true or result == 1)
+        end,
     }
 end
 
@@ -271,6 +285,9 @@ function Runtime.new(opts: any?): any
         companions = {},
         companion_cast = nil,
         name_tags_enabled = true,
+        speech_enabled = o.speech_enabled ~= false,
+        speech_counter = 0,
+        last_speech = nil,
         save_gen = nil,
         save_backend = nil,
         bridge = nil,
@@ -386,6 +403,9 @@ function Runtime:init()
         end)
         page:add_action("toggle_name_tags", "Toggle in-world name tags", "Show or hide floating names over tracked nemeses.", function()
             self:queue_action("toggle_name_tags")
+        end)
+        page:add_action("toggle_speech", "Toggle NPC voice reuse", "Play existing ambient voice lines for interactions or keep them silent.", function()
+            self:queue_action("toggle_speech")
         end)
     end
     local synced = pcall(function()
@@ -629,6 +649,41 @@ function Runtime:_hint(title: string, body: string)
     end
 end
 
+-- Play one of GTA VI's existing ambient voice contexts on an interacting ped.
+-- This reuses the game's own voice acting; when the ped's voice bank has no
+-- line for the context the call simply returns false and the subtitle/hint
+-- text still covers the interaction.
+function Runtime:_speak(ped: string?, kind: string): boolean
+    if not self.speech_enabled then
+        return false
+    end
+    if type(ped) ~= "string" or #ped ~= 16 then
+        return false
+    end
+    local context_hash, context_name, source = Speech.context_for(kind)
+    if context_hash == nil then
+        return false
+    end
+    self.speech_counter += 1
+    local force_id = Speech.next_force_id(self.speech_counter)
+    if type(self.hooks.play_speech) == "function" then
+        local ok, played = pcall(self.hooks.play_speech, ped, context_hash, force_id)
+        if ok and played == true then
+            self.last_speech = {
+                kind = kind,
+                context = context_name,
+                context_hash = context_hash,
+                source = source,
+                force_id = force_id,
+                ped = ped,
+            }
+            self:log(string.format("speech: %s -> %s (%s)", kind, tostring(context_name), tostring(source)))
+            return true
+        end
+    end
+    return false
+end
+
 function Runtime:_top_alive_record(include_recruited: boolean?): any?
     local best: any = nil
     for _, id in ipairs(self.world.record_order) do
@@ -718,6 +773,13 @@ function Runtime:_apply_deed_to_record(rec: any?, kind: string)
         self:_toast(Presenter.toast_for_event(ev, self.world))
         self:_show_name_card(self.world.records[rec.id])
         self:log(string.format("%s -> %s: hate %d (%s)", kind, rec.name, ev.new_hate or 0, tostring(ev.new_tier or "")))
+        if self.tracked ~= nil and self.tracked.record_id == rec.id then
+            if kind == "assault" then
+                self:_speak(self.tracked.handle, "assault_victim")
+            elseif kind == "kindness" then
+                self:_speak(self.tracked.handle, "kindness")
+            end
+        end
     elseif self.world.masked then
         self:_toast("Masked: no witness saw your face.", "warn")
     end
@@ -849,6 +911,15 @@ function Runtime:_interrogate_record(rec: any, question_id: string?)
         qid = Data.INTERROGATION_QUESTIONS[idx].id
     end
     local res, err = World.interrogate(self.world, rec.id, qid, self.world.day)
+    local ped: string? = nil
+    if self.encounter_handle ~= nil and self.world.active_encounter ~= nil and self.world.active_encounter.record_id == rec.id then
+        ped = self.encounter_handle
+    elseif self.tracked ~= nil and self.tracked.record_id == rec.id then
+        ped = self.tracked.handle
+    end
+    if ped ~= nil then
+        self:_speak(ped, "interrogate")
+    end
     if res ~= nil then
         self.dirty = true
         self:_toast(Presenter.toast_for_event(res, self.world), "info")
@@ -914,6 +985,9 @@ function Runtime:_call_recruit(): boolean
                 local function on_ready(ped: string?, err: string?)
                     if ped ~= nil then
                         self.companions[rid] = { record_id = rid, handle = ped }
+                        if type(self.hooks.spawn_companion) == "function" then
+                            self:_speak(ped, "recruit_spawn")
+                        end
                         self:_toast(string.format("%s joins you.", rec.name), "info")
                         self:_hint("RECRUIT", string.format("%s is riding with you.", rec.name))
                         self:log("companion spawned: " .. rec.name)
@@ -933,7 +1007,12 @@ function Runtime:_call_recruit(): boolean
                 end
                 if self.player ~= nil then
                     local ok, accepted, err = pcall(function()
-                        return self:_default_spawn_companion(rec, self.player, on_ready)
+                        return self:_default_spawn_companion(rec, self.player, function(ped: string?, spawn_err: string?)
+                            if ped ~= nil then
+                                self:_speak(ped, "recruit_spawn")
+                            end
+                            on_ready(ped, spawn_err)
+                        end)
                     end)
                     if ok and accepted == true then
                         return true
@@ -1062,6 +1141,7 @@ function Runtime:_poll_prompt()
     if p.kind == "interrogate" then
         self:_interrogate_record(rec, nil)
     elseif p.kind == "spare" then
+        self:_speak(self.encounter_handle, "spare_recruit")
         local res, err = World.recruit_record(self.world, rec.id, self.world.day)
         if res ~= nil then
             self.dirty = true
@@ -1154,6 +1234,15 @@ function Runtime:_process_actions()
                     self.dirty = true
                     self:_toast(string.format("Telegram (%s) sent to %s. Hate: %d", act, res.record_name, res.hate), "info")
                     self:log("TELEGRAPH " .. act .. " -> " .. res.record_name .. " hate " .. tostring(res.hate))
+                    local ped: string? = nil
+                    if self.encounter_handle ~= nil and self.world.active_encounter ~= nil and self.world.active_encounter.record_id == rec.id then
+                        ped = self.encounter_handle
+                    elseif self.tracked ~= nil and self.tracked.record_id == rec.id then
+                        ped = self.tracked.handle
+                    end
+                    if ped ~= nil then
+                        self:_speak(ped, if act == "peace" then "peace" elseif act == "threaten" then "threaten" else "kindness")
+                    end
                 end
             else
                 self:_toast("No one to wire.", "warn")
@@ -1161,6 +1250,10 @@ function Runtime:_process_actions()
         elseif name == "recruit" then
             local rec = self:_top_alive_record()
             if rec ~= nil then
+                if self.encounter_handle ~= nil and self.world.active_encounter ~= nil and self.world.active_encounter.record_id == rec.id then
+                    self:_speak(self.encounter_handle, "spare_recruit")
+                    self:_cleanup_encounter_actors()
+                end
                 local res, err = World.recruit_record(self.world, rec.id, self.world.day)
                 if res ~= nil then
                     self.dirty = true
@@ -1205,6 +1298,11 @@ function Runtime:_process_actions()
         elseif name == "toggle_name_tags" then
             self.name_tags_enabled = not self.name_tags_enabled
             self:_toast(string.format("In-world name tags %s.", if self.name_tags_enabled then "on" else "off"), "info")
+        elseif name == "toggle_speech" then
+            self.speech_enabled = not self.speech_enabled
+            self.dirty = true
+            self:_toast(string.format("NPC voice reuse %s.", if self.speech_enabled then "on" else "off"), "info")
+            self:log("speech enabled: " .. tostring(self.speech_enabled))
         elseif name == "toggle_debug" then
             self.debug_overlay = not self.debug_overlay
         elseif name == "reset_world" then
@@ -1318,6 +1416,7 @@ function Runtime:_start_encounter(record_id: string): boolean
             self.encounter_started = self.time
             self.encounter_spawn_failed = false
             self:log("encounter ped spawned for " .. rec.name)
+            self:_speak(ped, "encounter_start")
         else
             self.spawn_pending = false
             self.encounter_spawn_failed = true
@@ -1359,6 +1458,10 @@ function Runtime:_start_encounter(record_id: string): boolean
 end
 
 function Runtime:_finish_encounter(outcome: string): any?
+    local handle_before = self.encounter_handle
+    if handle_before ~= nil and (outcome == "survived" or outcome == "escaped" or outcome == "player_died") then
+        self:_speak(handle_before, if outcome == "player_died" then "player_died" else "survivor")
+    end
     local ev = World.resolve_encounter(self.world, outcome, self.world.day)
     self:_cleanup_encounter_actors()
     if ev ~= nil then
@@ -1510,6 +1613,7 @@ function Runtime:_poll_ambient(_step: number)
                 self:_toast(Presenter.toast_for_event(ev, self.world), "danger")
                 self:_show_name_card(self.world.records[rec.id])
                 self:log(string.format("game deed assault -> %s: hate %d", rec.name, ev.new_hate or 0))
+                self:_speak(tracked.handle, "assault_victim")
             end
         end
     end
@@ -1650,6 +1754,7 @@ function Runtime:get_overlay_state(): any
         mission_active = self.mission_active,
         tracked_name = tracked_name,
         companions = companions_count,
+        speech_enabled = self.speech_enabled,
         prompt_text = if self.prompt ~= nil then self.prompt.text else nil,
     })
     return {

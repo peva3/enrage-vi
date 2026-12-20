@@ -1,6 +1,6 @@
 # Manual In-Game Test Checklist (VODKA + VISE)
 
-> Offline suite: **28/28 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
+> Offline suite: **31/31 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
 
 ## Current deployment state (local machine, 2026-12-19)
 
@@ -21,9 +21,9 @@
 
 | # | Action | Expected |
 | --- | --- | --- |
-| M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Recruits: 0 | Companions: 0 | Camps found: 0/8`, top nemeses list, latest chronicle, footer hint |
+| M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Speech: on | Recruits: 0 | Companions: 0 | Camps found: 0/8`, top nemeses list, latest chronicle, footer hint |
 | M2 | Press **F8** again | Debug panel hides |
-| M3 | **F4 -> Extensions & Custom Menus -> enRAGE VI** | Page with 22 actions: Simulate assault/killing/kindness, Trigger ambush now, Advance world day, Interrogate, Send peace/threatening telegram, Recruit, Call a recruit, Dismiss companions, Raid local faction camp, Toggle mask, Print/Show X-ray wounds, Locate top nemesis, Show faction hierarchy panel, Print chronicle/newspaper/factions, Toggle in-world name tags, Toggle debug overlay, Reset world |
+| M3 | **F4 -> Extensions & Custom Menus -> enRAGE VI** | Page with 23 actions: Simulate assault/killing/kindness, Trigger ambush now, Advance world day, Interrogate, Send peace/threatening telegram, Recruit, Call a recruit, Dismiss companions, Raid local faction camp, Toggle mask, Print/Show X-ray wounds, Locate top nemesis, Show faction hierarchy panel, Print chronicle/newspaper/factions, Toggle in-world name tags, Toggle NPC voice reuse, Toggle debug overlay, Reset world |
 | M4 | Check `vise.log` | `[evi] new world created: day 1, 32 records`, `district: ...`, no `Luau ... failed` from `enrage_vi.luau` |
 
 ## Core loop tests
@@ -64,6 +64,24 @@
 | C5 | Use **Interrogate**, **Send peace telegram**, **Send threatening telegram**, **Recruit** | Notifications/log/hints show answers, truce/hate changes, or recruit status; telegraph peace caps hate below 25 and sets truce |
 | C6 | Click **Toggle in-world name tags** | Floating labels stop; toggle again to restore |
 | C7 | Click **Reset world** | F8 Day 1, Records 32, 0 nemeses, companions/encounters cleared |
+
+## Voice reuse tests (existing ambient voice acting)
+
+Existing ambient voice contexts are short barks; lines are chosen by the ped's ambient voice. If a ped's voice has no line for a context, nothing plays and the toast/hint/subtitle text still appears. Check `vise.log` for `speech: <kind> -> <context>`.
+
+| # | Action | Expected |
+| --- | --- | --- |
+| V1 | Trigger ambush and approach the nemesis | On spawn the nemesis plays a `taunt` bark in its own voice; the game may draw its subtitle; log `speech: encounter_start -> taunt` |
+| V2 | Press the `INTERROGATE` prompt (or Interrogate menu action on a tracked/active nemesis) | Another `taunt` bark (fresh forced line); our interrogation answer hint appears; log `speech: interrogate -> taunt` |
+| V3 | Weaken nemesis, press `SPARE & RECRUIT` | A `thanks` bark from the nemesis before it turns; log `speech: spare_recruit -> thanks` |
+| V4 | Hit an ambient ped to adopt it | Victim plays an `insult` bark; log `speech: assault_victim -> insult` |
+| V5 | Call a recruit as companion | Companion plays a `greet_friendly` line; log `speech: recruit_spawn -> greet_friendly` |
+| V6 | Simulate kindness on a tracked ped (or peace/payoff telegram on an active/tracked nemesis) | `thanks` bark; log `speech: kindness -> thanks` / `speech: peace -> thanks`; threatening telegram uses `taunt` |
+| V7 | Let a nemesis escape or survive an encounter | Surviving nemesis plays a `taunt` bark before cleanup; log `speech: survivor -> taunt` |
+| V8 | Click **Toggle NPC voice reuse** | Toast `NPC voice reuse off/on`; F8 shows `Speech: off/on`; with off, no new speech calls/log lines while hints/subtitles still appear |
+| V9 | Try with a different random ped model | Voice differs with the ped's ambient voice; contexts missing from its bank stay silent (text fallback) |
+
+Local AI voice generation for the conversational gaps (interrogation answers, spare/recruit dialogue, death lines, etc.) is scoped in `docs/voice-acting.md` and not part of this build.
 
 ## Known limitations to expect in this build
 

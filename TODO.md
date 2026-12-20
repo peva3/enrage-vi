@@ -20,8 +20,9 @@
 | 9 | ✅ | **Expanded core:** camps/holdings (reveal, raid, loot, leader grudge, war capture), mask/disguise rule, X-ray wounds, deterministic routines, spare-in-encounter recruit |
 | 10 | ✅ | **Expanded runtime:** native `prompt_helpers` prompt (interrogate cycling / spare & recruit at low health), in-world `debug_draw` name tags, recruit companions via ped group membership, native hint box (`game_ui.hint`), overlay reader panels for newspaper/chronicle/hierarchy/X-ray/routine, 8 new menu actions |
 | 11 | ✅ | Expanded tests: 28 passed across 13 files; static validator 0 errors / 0 warnings; package + deploy refreshed |
-| 12 | 🔄 | Manual in-game run of `docs/manual-test-checklist.md` on VODKA (pending user; agent cannot observe live game) |
-| 13 | ⬜ | Triage in-game findings, tune native prompt/name-tag/companion/spawn/damage/save-blob behaviour |
+| 12 | ✅ | **Existing NPC voice reuse:** `evi_speech.luau` contexts + 0x48-byte request builder, runtime `_speak` on ambush/interrogation/spare/assault/kindness/companion/survival, F4 toggle, F8 speech state; `docs/voice-acting.md` research + local generation scope; tests → 31 passed across 15 files |
+| 13 | 🔄 | Manual in-game run of `docs/manual-test-checklist.md` on VODKA including voice checks V1–V9 (pending user; agent cannot observe live game) |
+| 14 | ⬜ | Triage in-game findings, tune native prompt/name-tag/companion/speech/spawn/damage/save-blob behaviour |
 
 ## Completed Sprints
 
@@ -30,6 +31,16 @@
 | 0 | ✅ | Private repo + scoping package (2026-12-19) |
 | 1 | ✅ | POC implementation, offline verification, package, local VODKA/VISE deployment (2026-12-19) |
 | 2 | ✅ | Expanded build: camps, disguise, wounds, routines, native prompts, name tags, companions, hints, reader panels (2026-12-19) |
+| 3 | ✅ | Ambient NPC voice reuse + voice-acting research/scope (`docs/voice-acting.md`), 31/31 tests (2026-12-19) |
+
+## Voice generation backlog (scoped in `docs/voice-acting.md`; not built yet)
+
+| # | Status | Description |
+|---|--------|-------------|
+| V1 | ⬜ | `tools/voice/build_corpus.py` — build per-voice reference clips + transcripts from existing ambient dialog |
+| V2 | ⬜ | `tools/voice/generate_lines.py` + `voice/manifest.json` — local TTS/voice-cloning + conversion for interrogation answers and spare/recruit lines |
+| V3 | ⬜ | `tools/voice/validate_voice_pack.py` — ASR WER, speaker similarity, duration/loudness/size gates |
+| V4 | ⬜ | `mod/lib/evi_voice.luau` — custom clip lookup + `vise.audio.play_at` positional playback + subtitle, falling back to ambient context/text |
 
 ## Next feature backlog (after manual verification)
 

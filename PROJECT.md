@@ -23,15 +23,15 @@ Private proof-of-concept repository for **enRAGE VI** (working title), a GTA VI 
 ## Layout
 
 - `SCOPE.md`, `README.md`, `PROJECT.md`, `TODO.md` — scoping, overview, repo facts, tracking.
-- `docs/` — architecture, manual test checklist, test report, ADRs.
+- `docs/` — architecture, manual test checklist, voice-acting research/scope, test report, ADRs.
 - `mod/enrage_vi.luau` — VISE entry script (runtime wiring + HUD overlay).
-- `mod/lib/evi_*.luau` — 8 modules: data, rng, world, codec, persist, presenter, runtime, json.
-- `mod/tests/*.test.luau` — 13 test files, 28 offline tests.
+- `mod/lib/evi_*.luau` — 9 modules: data, rng, world, codec, persist, presenter, runtime, speech, json.
+- `mod/tests/*.test.luau` — 15 test files, 31 offline tests.
 
 ## Commands
 
 ```powershell
-# offline tests (28 passed, 0 failed expected)
+# offline tests (31 passed, 0 failed expected)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<extracted VISE Developer SDK>"
 # package
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
@@ -39,10 +39,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
 ```
 
-## Status (2026-12-19, expanded build)
+## Status (2026-12-19, expanded build + ambient voice reuse)
 
 - Expanded build implemented: full enRAGE pillar set plus camps/raids/captures, mask/disguise, X-ray wounds, deterministic routines, native interaction prompts (interrogate/spare-recruit), in-world name tags, recruit companions, native hint box and overlay reader panels (newspaper, chronicle, hierarchy, X-ray, routine).
-- 28/28 offline tests pass across 13 files; static validation clean; packaged; deployed to local VODKA/VISE.
+- Existing ambient NPC voice reuse implemented (`evi_speech.luau`, runtime `_speak`, `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE`, F4 toggle). Local AI voice generation for conversational gaps is scoped in `docs/voice-acting.md` (not built yet).
+- 31/31 offline tests pass across 15 files; static validation clean; packaged; deployed to local VODKA/VISE.
 - **In-game manual verification pending** (`docs/manual-test-checklist.md`). Native prompt/name-tag/companion/spawn/damage/save-blob behaviour has not yet been observed in a running game by the agent.
 - Public release / licensing matters deferred until before any public release.
 

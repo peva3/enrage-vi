@@ -233,8 +233,9 @@ function Presenter.debug_lines(world: any, ctx: any?): { string }
         end
     end
     lines[#lines + 1] = string.format(
-        "Mask: %s | Recruits: %d | Companions: %d | Camps found: %d/%d%s",
+        "Mask: %s | Speech: %s | Recruits: %d | Companions: %d | Camps found: %d/%d%s",
         if world.masked then "ON" else "off",
+        if c.speech_enabled == false then "off" else "on",
         #(world.recruits or {}),
         c.companions or 0,
         camps_found,

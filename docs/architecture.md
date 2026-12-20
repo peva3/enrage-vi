@@ -10,6 +10,7 @@ enrage_vi.luau (entry)          F8 HUD overlay (name card, toasts, debug panel),
 evi_runtime.luau                adapter + hooks: ped tracking, ambush spawn, day rollover, menu, saves
   |-- evi_presenter.luau        cards, toasts, newspaper/chronicle/debug/faction text (pure)
   |-- evi_persist.luau          chunked save/load with manifest + checksum (pure, injected API)
+  |-- evi_speech.luau           existing ambient voice contexts + 0x48-byte speech request builder (pure)
   |-- evi_world.luau            domain core: records, grudges, factions, relations, encounters... (pure)
         |-- evi_data.luau       authored content and tuning
         |-- evi_rng.luau        deterministic Park-Miller RNG
@@ -108,8 +109,9 @@ Polling: every 0.5 s `_poll_game` refreshes mission state, detects clock wrap (h
 - **Recruit companions**: `_call_recruit` spawns the first idle recruit via `NpcDirector.Director` near the player (separate `companion_cast`), then default `on_companion_spawned` joins the player's ped group using `PED::GET_PED_GROUP_INDEX` ("h->h"), `PED::SET_PED_AS_GROUP_MEMBER` ("h,h->"), `PED::SET_PED_CONFIG_FLAG` ("h,i32,b->", flag 222) and shares the player's relationship group hash. `_poll_companions` removes dead followers (`ped_alive`/`ped_dead` hooks); `_dismiss_companions` cleans up the director; reset/unload cleanup both.
 - **Native hint box**: `game_ui.hint(title, body, 6)` via `show_hint` hook for encounter start/resolution, interrogation, spare/recruit, camp raids, hierarchy/x-ray/routine actions.
 - **Reader panels**: runtime `panel = {title, lines, expires}` opened by newspaper/chronicle/faction hierarchy/X-ray/routine actions; `get_overlay_state().panel` drawn by `enrage_vi.luau` bottom-left with wrapped newspaper lines and highlighted headlines. Presenter adds `newspaper_lines` and `hierarchy_lines`.
-- **Menu**: 22 actions on the F4 VISE page (added toggle mask, show x-ray, locate, raid camp, call recruit, dismiss companions, toggle name tags, show hierarchy).
-- **Tests**: now 28 across 13 files (new `core_expanded`, `runtime_prompts`, `runtime_companions`, `world_roundtrip_expanded`), all offline with VISE Mod Test Kit.
+- **Existing NPC voice reuse**: `evi_speech.luau` holds the VISE-confirmed default ambient context hashes (`greet`, `greet_friendly`, `taunt`, `thanks`, `bye`, `insult`, `cheer`), the interaction mapping (`encounter_start -> taunt`, `assault_victim -> insult`, `interrogate -> taunt`, `spare_recruit -> thanks`, `recruit_spawn -> greet_friendly`, `kindness/peace -> thanks`, `threaten/survivor -> taunt`) and `build_request(context_hash, force_id, variation)` for the 0x48-byte `PLAY_PED_AMBIENT_SPEECH_NATIVE` request. Runtime default hook `play_speech` calls `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE` (`h,buf->b`) with a fresh force id per call; `_speak(ped, kind)` is invoked on ambush spawn, ambient assault, interrogation presses/actions, spare/recruit, companion spawn, kindness/payoff/peace/threaten telegraphs and survival/escape/player-death outcomes. Toggle via F4 action `toggle_speech`; debug line shows `Speech: on/off`; logs `speech: <kind> -> <context>`. Missing contexts fall back to our hint/toast/subtitle text. Details/scoping for local voice generation in `docs/voice-acting.md`.
+- **Menu**: 23 actions on the F4 VISE page (added toggle mask, show x-ray, locate, raid camp, call recruit, dismiss companions, toggle name tags, show hierarchy, toggle speech).
+- **Tests**: now 31 across 15 files (new `core_expanded`, `runtime_prompts`, `runtime_companions`, `world_roundtrip_expanded`, `speech`, `runtime_speech`), all offline with VISE Mod Test Kit.
 
 ## 7. Failure handling
 

@@ -14,7 +14,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseS
   --json "$env:TEMP\evi-test-report.json"
 ```
 
-Result: **28 passed, 0 failed (13 files)**, duration ~1–2 s (`vise.mod_test_report.v1`).
+Result: **31 passed, 0 failed (15 files)**, duration ~2–3 s (`vise.mod_test_report.v1`).
 
 | File | Tests | Coverage |
 | --- | --- | --- |
@@ -27,6 +27,8 @@ Result: **28 passed, 0 failed (13 files)**, duration ~1–2 s (`vise.mod_test_re
 | `tests/runtime_encounters.test.luau` | 2 | Runtime ambush spawn hook → active encounter → killed / escaped / mission abort; auto-selection after check interval with mission gating |
 | `tests/runtime_prompts.test.luau` | 1 | Native prompt created on active nemesis (`INTERROGATE`), presses cycle interrogation questions (leader → supplies), weakened nemesis prompt becomes `SPARE & RECRUIT`, pressing it recruits the nemesis, clears the encounter and emits hint/toast/log |
 | `tests/runtime_companions.test.luau` | 1 | In-world name tags drawn per tick and hidden by toggle, call recruit spawns companion callback, companion-down detection on poll, dismiss, mask toggle, X-ray/routine panels, camp raid action, hierarchy/newspaper reader panels in overlay state |
+| `tests/speech.test.luau` | 2 | Existing ambient voice context hashes + interaction mapping (`encounter_start`, `assault_victim`, `interrogate`, `spare_recruit`, `recruit_spawn`, `kindness`, etc.) and exact 0x48-byte `PLAY_PED_AMBIENT_SPEECH_NATIVE` request layout (context, force id, variation, params hash, template qwords) |
+| `tests/runtime_speech.test.luau` | 1 | Runtime plays existing ambient contexts on ambush spawn (`taunt`), interrogation press (`taunt`), spare/recruit (`thanks`), tracked assault (`insult`) and kindness (`thanks`) with fresh force ids; toggle speech off/on suppresses and resumes calls; logs `speech: ...` |
 | `tests/serialize.test.luau` | 3 | Deterministic RNG; JSON encoder/decoder primitives/objects/arrays; chunked persistence save/load/corruption/missing chunk/empty/too-large |
 | `tests/world_roundtrip.test.luau` | 1 | Full world encode/decode round trip on compact codec, deterministic re-encode, bad schema and bad magic refusal |
 | `tests/world_roundtrip_expanded.test.luau` | 1 | Codec round-trips camps, masked flag, wounds and recruit/cooldown state deterministically |
@@ -38,8 +40,8 @@ Result: **28 passed, 0 failed (13 files)**, duration ~1–2 s (`vise.mod_test_re
 python <vise-src>\scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check
 ```
 
-Result: `OK: 9 .luau file(s) checked (0 errors, 0 warnings)` — all 16 native names used resolve in the 1.0.2.1 profile, including the new companion group natives:
-`PLAYER::PLAYER_PED_ID`, `ENTITY::GET_ENTITY_COORDS`, `ENTITY::GET_ENTITY_HEADING`, `CLOCK::GET_CLOCK_HOURS`, `PED::GET_CLOSEST_PED`, `ENTITY::GET_ENTITY_MODEL`, `ENTITY::GET_ENTITY_HEALTH`, `ENTITY::DOES_ENTITY_EXIST`, `PED::IS_PED_DEAD_OR_DYING`, `ENTITY::IS_ENTITY_DEAD`, `PED::GET_PED_GROUP_INDEX`, `PED::SET_PED_AS_GROUP_MEMBER`, `PED::SET_PED_CONFIG_FLAG`, `PED::GET_PED_RELATIONSHIP_GROUP_HASH`, `PED::SET_PED_RELATIONSHIP_GROUP_HASH`, plus `prompt_helpers`/`game_ui`/`debug_draw` library natives (validated through the VISE shared libs they wrap).
+Result: `OK: 10 .luau file(s) checked (0 errors, 0 warnings)` — all 17 native names used resolve in the 1.0.2.1 profile, including the new companion group and speech natives:
+`PLAYER::PLAYER_PED_ID`, `ENTITY::GET_ENTITY_COORDS`, `ENTITY::GET_ENTITY_HEADING`, `CLOCK::GET_CLOCK_HOURS`, `PED::GET_CLOSEST_PED`, `ENTITY::GET_ENTITY_MODEL`, `ENTITY::GET_ENTITY_HEALTH`, `ENTITY::DOES_ENTITY_EXIST`, `PED::IS_PED_DEAD_OR_DYING`, `ENTITY::IS_ENTITY_DEAD`, `PED::GET_PED_GROUP_INDEX`, `PED::SET_PED_AS_GROUP_MEMBER`, `PED::SET_PED_CONFIG_FLAG`, `PED::GET_PED_RELATIONSHIP_GROUP_HASH`, `PED::SET_PED_RELATIONSHIP_GROUP_HASH`, `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE`, plus `prompt_helpers`/`game_ui`/`debug_draw` library natives (validated through the VISE shared libs they wrap).
 
 ## Deployment verification
 
@@ -49,4 +51,4 @@ Result: `OK: 9 .luau file(s) checked (0 errors, 0 warnings)` — all 16 native n
 
 ## Not yet verified (requires the game)
 
-- Live in-game behaviour of: `npc_director` spawn, `TASK_COMBAT_PED`, damage/death observation, native prompt rendering/press (`prompt_helpers`), in-world name tag rendering (`debug_draw`), game hint box (`game_ui.hint`), companion group follow behaviour, `vise.gameui.save_get/save_set` blob persistence, and F4/F8 overlay/menu interactions. Offline tests cover runtime logic with injected hooks/fakes; `docs/manual-test-checklist.md` is the in-game script.
+- Live in-game behaviour of: `npc_director` spawn, `TASK_COMBAT_PED`, damage/death observation, native prompt rendering/press (`prompt_helpers`), in-world name tag rendering (`debug_draw`), game hint box (`game_ui.hint`), companion group follow behaviour, `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE` voice/subtitle playback, `vise.gameui.save_get/save_set` blob persistence, and F4/F8 overlay/menu interactions. Offline tests cover runtime logic with injected hooks/fakes; `docs/manual-test-checklist.md` is the in-game script (including checks V1–V9 for voice reuse). Local voice generation is scoped only (`docs/voice-acting.md`) and has no code yet.

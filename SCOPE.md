@@ -37,8 +37,9 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | Disguise | World `masked` flag (toggle menu): deeds are ignored while masked unless `unmasked=true` (witness saw the face) |
 | X-ray / wounds | Every Assault/Killing adds a deterministic wound (part, kind, severity scaled by hate) capped at 8; retained on death/survival; summary shown on name cards, X-ray panel and log |
 | Routines | Deterministic per-record morning/afternoon/night routine (activity + spot + district); shown on name cards, Locate action panel and log |
+| Existing voice reuse | `evi_speech.luau` maps enRAGE interactions to GTA VI default ambient contexts (`taunt`, `insult`, `thanks`, `greet_friendly`, etc.) and plays them on the live ped via `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE` with the 0x48-byte request buffer (forced fresh id, variation -1); game subtitle + our hint/overlay text cover missing contexts; F4 toggle; local voice generation for conversational gaps scoped in `docs/voice-acting.md` |
 | World simulation | Daily tick: cooling, faction + camp economy, wars/skirmishes, camp captures, promotions, newspaper publishing, chronicle trim |
-| Presentation | Name card on encounter, toast notifications, F8 debug panel (records/top nemeses/chronicle/mask/recruits/companions/camps/prompt), reader overlay panel for local newspaper, chronicle, faction hierarchy, X-ray and routine, F4 VISE menu page of 22 actions, logs `[evi]`, native game hint box via `game_ui.hint` |
+| Presentation | Name card on encounter, toast notifications, F8 debug panel (records/top nemeses/chronicle/mask/speech/recruits/companions/camps/prompt), reader overlay panel for local newspaper, chronicle, faction hierarchy, X-ray and routine, F4 VISE menu page of 23 actions, logs `[evi]`, native game hint box via `game_ui.hint` |
 | Runtime (GTA VI) | VODKA + VISE 0.9.1: nearest-ped tracking, health-drop damage detection, ambient adoption, native prompts, name tags, companion followers, per-save chunked `vise.gameui.save_get/save_set` blobs + `vise.storage` fallback, story mission gate via `vise.story.is_mission_active`, clock-wrap day detection |
 | Persistence | Compact line codec (`EVIW1`) -> 3500-byte chunks under `enRAGE VI` + `enRAGE VI 1..N` (<= 16 names, 4096 bytes each); checksum + length validation; schema version; now includes camps, masked flag and wounds |
 
@@ -49,6 +50,7 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 - Sighting geometry, disguises beyond the world mask flag, interrogation dialogue camera/animation, telegram prompts.
 - Full X-ray renderer; current wounds are deterministic records/panel text.
 - In-game phone app for the newspaper/chronicle (reader panel overlay is in place), iFruit app integration, localisation, settings UI.
+- Local AI voice generation for conversational gaps (corpus builder, cloning/conversion script, quality gates, custom-clip runtime playback): **scoped in `docs/voice-acting.md`**, not yet built. Existing ambient voice reuse (amplified barks) is implemented.
 - Deeper companion AI (vehicles, going home, "Ride With Me" at camps), recruit injuries/laid-up timer.
 - Richer faction wars (multi-man battles on the map, territory flips beyond camp capture).
 
@@ -75,6 +77,8 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | D9 | Content | Authored Luau data tables in `evi_data.luau` (names, tempers, traits, quirks, trades, faiths, factions, districts, newspapers, deeds, life events, interrogation questions) |
 | D10 | Testing | 22 offline tests in 9 files via VISE Mod Test Kit with fake natives + injected runtime hooks; strict static validator |
 | D11 | Keys | **F8** toggles debug overlay; **F4** VISE menu for actions; log prefix `[evi]` |
+| D12 | Existing voice reuse | Play GTA VI default ambient contexts on live peds through `PLAY_PED_AMBIENT_SPEECH_NATIVE` + 0x48-byte request; mapping in `Speech.INTERACTIONS`; fallback to hint/overlay text; toggle in F4 menu |
+| D13 | Local voice generation | Scoped, not built: local TTS/voice-cloning + conversion pipeline driven by `voice/manifest.json` and `tools/voice/*.py`; playback via `vise.audio.play_at` with ambient-context fallback; see `docs/voice-acting.md` |
 
 ## Constraints
 
@@ -96,7 +100,7 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | A4 | Escalation across tiers and kindness lowering | Implemented + offline-tested |
 | A5 | Ambush encounter spawns outside mission; cleanup | Runtime flow tested with fake spawn hooks; actual `npc_director` spawn + `TASK_COMBAT_PED` + prompts/companions pending in-game manual test |
 | A6 | Outcomes update record/scar/death propagation | Implemented + offline-tested |
-| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip, camps, mask, wounds, routines, prompts and companions | **Pass: 28/28 across 13 files**, see `docs/test-report.md` |
+| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip, camps, mask, wounds, routines, prompts, companions, ambient voice request/mapping | **Pass: 31/31 across 15 files**, see `docs/test-report.md` |
 | A8 | Written manual demo checklist | `docs/manual-test-checklist.md` written; manual run pending |
 
 ## Next step
