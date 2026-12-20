@@ -238,6 +238,12 @@ function Presenter.debug_lines(world: any, ctx: any?): { string }
     if c.mission_active then
         lines[#lines + 1] = "MISSION ACTIVE - encounters paused"
     end
+    if type(c.safety_hold) == "string" and c.safety_hold ~= "" then
+        lines[#lines + 1] = "SAFETY HOLD: " .. c.safety_hold .. " - spawning and adoption paused"
+    end
+    if c.save_readonly == true then
+        lines[#lines + 1] = "SAVE READ-ONLY - saved world unreadable; existing save kept"
+    end
     local hideouts_total = #(world.hideout_order or {})
     local hideouts_found = 0
     for _, cid in ipairs(world.hideout_order or {}) do

@@ -452,6 +452,28 @@ local function question_exists(qid: any): boolean
     return false
 end
 
+local function hold_blocked(runtime: any): any?
+    local hold: string? = nil
+    if type(runtime._safety_hold) == "function" then
+        local ok, res = pcall(runtime._safety_hold, runtime)
+        if ok and type(res) == "string" then
+            hold = res
+        end
+    elseif runtime.game_busy or runtime.mission_active then
+        hold = "busy"
+    end
+    if hold == nil then
+        return nil
+    end
+    local message = "Action paused during mission or cutscene."
+    if hold == "story_scene" then
+        message = "Action paused: a scripted scene is still nearby. Try again once it clears."
+    elseif hold == "settling" then
+        message = "Action paused: settling after the last scene. Try again in a moment."
+    end
+    return action_result(false, message, "warn")
+end
+
 -- Runs on the script tick (through Phone.poll) or directly from offline tests.
 function Phone.action(runtime: any, payload: any): any
     if type(payload) ~= "table" or type(payload.action) ~= "string" then
@@ -515,8 +537,9 @@ function Phone.action(runtime: any, payload: any): any
         end
         return action_result(true, string.format("Hit %s: +%d product, +$%d.", res.hideout_name, res.loot_product or 0, res.loot_cash or 0), "danger")
     elseif action == "call_recruit" then
-        if runtime.game_busy or runtime.mission_active then
-            return action_result(false, "Paused during mission or cutscene.", "warn")
+        local blocked = hold_blocked(runtime)
+        if blocked ~= nil then
+            return blocked
         end
         if type(runtime._player_in_vehicle) == "function" and runtime:_player_in_vehicle() then
             return action_result(false, "Get out of the vehicle before calling a recruit.", "warn")
@@ -547,8 +570,9 @@ function Phone.action(runtime: any, payload: any): any
         runtime:_toggle_debug()
         return { ok = true, message = string.format("Debug overlay %s.", if runtime.debug_overlay then "on" else "off"), kind = "info", debug_overlay = runtime.debug_overlay == true }
     elseif action == "simulate_assault" or action == "simulate_kill" or action == "simulate_kindness" then
-        if runtime.game_busy or runtime.mission_active then
-            return action_result(false, "Paused during mission or cutscene.", "warn")
+        local blocked = hold_blocked(runtime)
+        if blocked ~= nil then
+            return blocked
         end
         local target: any = nil
         if action == "simulate_assault" then
@@ -572,8 +596,9 @@ function Phone.action(runtime: any, payload: any): any
         if w.active_encounter ~= nil then
             return action_result(false, "An encounter is already active.", "warn")
         end
-        if runtime.game_busy or runtime.mission_active then
-            return action_result(false, "Mission or cutscene active: ambushes are paused.", "warn")
+        local blocked = hold_blocked(runtime)
+        if blocked ~= nil then
+            return blocked
         end
         if type(runtime._player_in_vehicle) == "function" and runtime:_player_in_vehicle() then
             return action_result(false, "Get out of the vehicle before triggering an ambush.", "warn")

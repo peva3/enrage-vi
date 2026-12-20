@@ -228,6 +228,19 @@ local function make_default_hooks(self: any): any
             end
             return nil
         end,
+        -- Read-only mission-entity query used to hold new content while a
+        -- scripted / random-event actor is nearby (random events, stranger
+        -- scenes and mission scenes that outlive the mission flag).
+        ped_mission_entity = function(handle: string): boolean?
+            if type(handle) ~= "string" or #handle ~= 16 then
+                return nil
+            end
+            local ok, mission = native_call("ENTITY::IS_ENTITY_A_MISSION_ENTITY", "h->b", handle)
+            if ok then
+                return mission == true
+            end
+            return nil
+        end,
         player_in_vehicle = function(player_ped: string): boolean?
             if type(player_ped) ~= "string" or #player_ped ~= 16 then
                 return nil
@@ -364,11 +377,38 @@ end
 -- Construction and menu
 -- ---------------------------------------------------------------------------
 
+-- Calm windows inspired by RDR2 enRAGE's [Calm] settings: no new encounters,
+-- adoption or spawns right after loading, after the game takes/releases
+-- control (busy gate), after a large position jump (fast travel/teleport) and
+-- while a scripted/random-event actor (mission entity) stays near the player.
+local DEFAULT_SETTLE_SECONDS = 2.5
+local DEFAULT_JUMP_SETTLE_SECONDS = 4.0
+local DEFAULT_STORY_SCENE_SECONDS = 900.0
+local STORY_SCENE_SCAN_RADIUS = 60.0
+local STORY_SCENE_CLEAR_DISTANCE = 200.0
+local STORY_SCENE_RECENT_COOLDOWN = 60.0
+
 function Runtime.new(opts: any?): any
     local o = opts or {}
+    local initial_settle = if type(o.initial_settle_seconds) == "number" and o.initial_settle_seconds > 0 then o.initial_settle_seconds else 0.0
+    local settle_seconds = if type(o.settle_seconds) == "number" and o.settle_seconds >= 0 then o.settle_seconds else DEFAULT_SETTLE_SECONDS
+    local jump_settle_seconds = if type(o.jump_settle_seconds) == "number" and o.jump_settle_seconds >= 0 then o.jump_settle_seconds else DEFAULT_JUMP_SETTLE_SECONDS
+    local story_scene_seconds = if type(o.story_scene_seconds) == "number" and o.story_scene_seconds > 0 then o.story_scene_seconds else DEFAULT_STORY_SCENE_SECONDS
     local self: any = setmetatable({
         opts = o,
         time = 0.0,
+        settle_seconds = settle_seconds,
+        jump_settle_seconds = jump_settle_seconds,
+        story_scene_seconds = story_scene_seconds,
+        settle_until = initial_settle,
+        settle_reason = if initial_settle > 0 then "loading" else nil,
+        story_scene = nil,
+        story_scene_recent = nil,
+        story_scene_recent_until = 0.0,
+        last_pos = nil,
+        last_pos_time = 0.0,
+        save_readonly = false,
+        load_problem = nil,
         poll_accum = 0.0,
         poll_interval = o.poll_interval or 0.5,
         save_interval = o.save_interval or 2.0,
@@ -433,6 +473,9 @@ function Runtime.new(opts: any?): any
         self.log_fn = hooks.log
     else
         self.log_fn = function(_m: string) end
+    end
+    if self.settle_until > self.time then
+        self:log(string.format("safety gate: settling (%.1fs) after loading", self.settle_until - self.time))
     end
     if o.preloaded_world ~= nil then
         self.world = o.preloaded_world
@@ -605,7 +648,14 @@ function Runtime:_default_load_text(): string?
             self:log(string.format("loaded story-save blob (%d bytes)", #text))
             return text
         end
-        if ok and err ~= nil and err ~= "empty" and err ~= "bad_manifest" then
+        -- "empty" means this save has no enRAGE VI world yet. Any other
+        -- result means a blob exists but could not be read; remember it so
+        -- the new fallback world does not overwrite the old one.
+        if not ok then
+            self.load_problem = "read_error: " .. tostring(text)
+            self:log("story-save blob read failed: " .. tostring(text))
+        elseif err ~= nil and err ~= "empty" then
+            self.load_problem = tostring(err)
             self:log("story-save blob read failed: " .. tostring(err))
         end
         -- A working gameui bridge is still the backend for writes even on a fresh save.
@@ -625,6 +675,10 @@ function Runtime:_default_load_text(): string?
         if ok and type(text) == "string" then
             self:log(string.format("loaded storage world (%d bytes)", #text))
             return text
+        end
+        if not ok then
+            self.load_problem = "storage_read_error: " .. tostring(text)
+            self:log("storage world read failed: " .. tostring(text))
         end
     end
     return nil
@@ -676,6 +730,9 @@ function Runtime:_load_now()
         local ok, loaded = pcall(self.hooks.load_saved_text)
         if ok and type(loaded) == "string" then
             text = loaded
+        elseif not ok then
+            self.load_problem = "load_hook_error: " .. tostring(loaded)
+            self:log("saved world load hook failed: " .. tostring(loaded))
         end
     else
         local ok, loaded = pcall(function()
@@ -683,6 +740,9 @@ function Runtime:_load_now()
         end)
         if ok and type(loaded) == "string" then
             text = loaded
+        elseif not ok then
+            self.load_problem = "load_error: " .. tostring(loaded)
+            self:log("saved world load failed: " .. tostring(loaded))
         end
     end
     if text ~= nil then
@@ -694,11 +754,21 @@ function Runtime:_load_now()
             self:log(string.format("loaded world: day %d, %d records", world.day, #world.record_order))
             return
         end
+        self.load_problem = "decode: " .. tostring(err)
         self:log("saved world rejected: " .. tostring(err))
     end
     self.world = World.new({ seed = self.opts.seed or Data.WORLD_SEED })
     self.loaded = true
     self.dirty = true
+    if self.load_problem ~= nil then
+        -- Fail safe like enRAGE's "keep my world" default: an unreadable
+        -- existing save must never be silently replaced by a fresh world.
+        self.save_readonly = true
+        self:log(string.format(
+            "saved world unreadable (%s); running read-only so the existing save is not overwritten (Reset world to start fresh)",
+            tostring(self.load_problem)
+        ))
+    end
     self:log(string.format("new world created: day %d, %d records", self.world.day, #self.world.record_order))
 end
 
@@ -708,6 +778,9 @@ function Runtime:flush_save(): (boolean, string?)
     end
     if self.save_disabled then
         return false, "save_disabled"
+    end
+    if self.save_readonly then
+        return false, "save_readonly"
     end
     local text = World.encode(self.world)
     local saved: boolean = false
@@ -764,7 +837,7 @@ function Runtime:_toast(text: string?, kind: string?)
 end
 
 function Runtime:_show_name_card(record: any)
-    if record == nil or self.game_busy then
+    if record == nil or self:_safety_hold() ~= nil then
         return
     end
     self.name_card = { card = Presenter.name_card(record, self.world, self.current_hour or 12), expires = self.time + 9.0 }
@@ -773,7 +846,7 @@ end
 function Runtime:_hint(title: string, body: string)
     -- Never touch the game's native hint box during missions, cutscenes,
     -- fades or while the player has no control: it can replace a mission hint.
-    if self.game_busy then
+    if self:_safety_hold() ~= nil then
         return
     end
     if type(self.hooks.show_hint) == "function" then
@@ -786,7 +859,7 @@ end
 -- line for the context the call simply returns false and the subtitle/hint
 -- text still covers the interaction.
 function Runtime:_speak(ped: string?, kind: string): boolean
-    if not self.speech_enabled or self.game_busy then
+    if not self.speech_enabled or self:_safety_hold() ~= nil then
         return false
     end
     if type(ped) ~= "string" or #ped ~= 16 then
@@ -886,13 +959,158 @@ function Runtime:_player_in_vehicle(): boolean
     return false
 end
 
-function Runtime:_enter_safety_pause()
+function Runtime:_start_settle(reason: string, seconds: number)
+    if seconds <= 0 then
+        return
+    end
+    local until_time = self.time + seconds
+    if until_time > self.settle_until then
+        self.settle_until = until_time
+        self.settle_reason = reason
+        self:log(string.format("safety gate: settling (%.1fs) after %s", seconds, reason))
+    end
+end
+
+function Runtime:_poll_settle()
+    if self.settle_until > 0.0 and self.time >= self.settle_until then
+        if self.settle_reason ~= nil then
+            self:log("safety gate: settled (" .. tostring(self.settle_reason) .. ")")
+            self.settle_reason = nil
+        end
+        self.settle_until = 0.0
+    end
+end
+
+function Runtime:_story_scene_active(): boolean
+    local scene = self.story_scene
+    if scene == nil then
+        return false
+    end
+    local handle = scene.handle
+    local why: string? = nil
+    if self.time >= scene.until_time then
+        why = "time cap"
+    elseif self:_is_own_actor(handle) then
+        why = "our actor"
+    else
+        local h = self.hooks
+        local exists = true
+        if type(h.ped_exists) == "function" then
+            local ok, value = pcall(h.ped_exists, handle)
+            exists = ok and value ~= false
+        end
+        local dead = false
+        if type(h.ped_dead) == "function" then
+            local ok, value = pcall(h.ped_dead, handle)
+            dead = ok and value == true
+        end
+        local near = true
+        if self.player ~= nil and type(h.ped_coords) == "function" then
+            local ok, coords = pcall(h.ped_coords, handle)
+            if ok and type(coords) == "table" and type(coords.x) == "number" and type(coords.y) == "number" then
+                near = dist2d(self.player.x, self.player.y, coords.x, coords.y) <= STORY_SCENE_CLEAR_DISTANCE
+            end
+        end
+        if not exists then
+            why = "gone"
+        elseif dead then
+            why = "dead"
+        elseif not near then
+            why = "left the area"
+        end
+    end
+    if why ~= nil then
+        self.story_scene_recent = handle
+        self.story_scene_recent_until = self.time + STORY_SCENE_RECENT_COOLDOWN
+        self.story_scene = nil
+        self:log("safety gate: story scene over (" .. why .. ")")
+        return false
+    end
+    return true
+end
+
+function Runtime:_poll_scripted_scene()
+    if self.game_busy or self.mission_active or self.player == nil then
+        return
+    end
+    if self.story_scene ~= nil then
+        -- If the scene just ended, wait one poll before looking for a new one.
+        self:_story_scene_active()
+        return
+    end
+    local h = self.hooks
+    if type(h.nearest_ped) ~= "function" or type(h.ped_mission_entity) ~= "function" then
+        return
+    end
+    local ok, handle = pcall(h.nearest_ped, self.player.x, self.player.y, self.player.z, STORY_SCENE_SCAN_RADIUS)
+    if not ok or type(handle) ~= "string" or #handle == 0 then
+        return
+    end
+    if self:_is_own_actor(handle) then
+        return
+    end
+    if self.story_scene_recent == handle and self.time < self.story_scene_recent_until then
+        return
+    end
+    local ok_m, is_mission = pcall(h.ped_mission_entity, handle)
+    if not ok_m or is_mission ~= true then
+        return
+    end
+    if type(h.ped_dead) == "function" then
+        local ok_d, dead = pcall(h.ped_dead, handle)
+        if ok_d and dead == true then
+            return
+        end
+    end
+    if type(h.ped_coords) == "function" then
+        local ok_c, coords = pcall(h.ped_coords, handle)
+        if ok_c and type(coords) == "table" and type(coords.x) == "number" and type(coords.y) == "number" then
+            if dist2d(self.player.x, self.player.y, coords.x, coords.y) > STORY_SCENE_SCAN_RADIUS then
+                return
+            end
+        end
+    end
+    self.story_scene = { handle = handle, until_time = self.time + self.story_scene_seconds }
+    self.tracked = nil
+    self.name_card = nil
+    self:log(string.format(
+        "safety gate: story scene nearby (scripted mission entity) - holding new content up to %ds",
+        math.floor(self.story_scene_seconds)
+    ))
+end
+
+function Runtime:_safety_hold(): string?
+    if self.game_busy or self.mission_active then
+        if self.mission_active or self.busy_reason == "mission" then
+            return "mission"
+        end
+        return "busy"
+    end
+    if self.story_scene ~= nil and self:_story_scene_active() then
+        return "story_scene"
+    end
+    if self.settle_until > self.time then
+        return "settling"
+    end
+    return nil
+end
+
+function Runtime:_hold_message(hold: string?): string
+    if hold == "story_scene" then
+        return "Action paused: a scripted scene is still nearby. Try again once it clears."
+    elseif hold == "settling" then
+        return "Action paused: settling after the last scene. Try again in a moment."
+    end
+    return "Action paused during mission or cutscene."
+end
+
+function Runtime:_enter_safety_pause(dismiss_companions: boolean?)
     if self.world ~= nil and self.world.active_encounter ~= nil then
         self:_finish_encounter("aborted")
     end
     self:_cleanup_encounter_actors()
     local has_companions = self.companion_cast ~= nil or next(self.companions or {}) ~= nil
-    if has_companions then
+    if has_companions and dismiss_companions ~= false then
         self:_cleanup_companions()
         self:log("safety gate: dismissed companions for mission/cutscene")
     end
@@ -903,7 +1121,7 @@ function Runtime:_enter_safety_pause()
 end
 
 function Runtime:_adopt_tracked_ped(handle: string?): any?
-    if handle == nil or self.game_busy or not self:_ambient_eligible(handle) then
+    if handle == nil or self:_safety_hold() ~= nil or not self:_ambient_eligible(handle) then
         return nil
     end
     local model = Data.MODEL_DEFAULT
@@ -926,7 +1144,7 @@ function Runtime:_adopt_tracked_ped(handle: string?): any?
 end
 
 function Runtime:_nearest_ped_handle(): string?
-    if self.game_busy or self.player == nil or type(self.hooks.nearest_ped) ~= "function" then
+    if self:_safety_hold() ~= nil or self.player == nil or type(self.hooks.nearest_ped) ~= "function" then
         return nil
     end
     local ok, handle = pcall(self.hooks.nearest_ped, self.player.x, self.player.y, self.player.z, 40.0)
@@ -1222,7 +1440,7 @@ end
 -- ---------------------------------------------------------------------------
 
 function Runtime:_default_spawn_companion(rec: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
-    if self.game_busy then
+    if self:_safety_hold() ~= nil then
         return false, "game_busy"
     end
     if self:_player_in_vehicle() then
@@ -1270,9 +1488,10 @@ function Runtime:_default_spawn_companion(rec: any, player: any, on_ready: (stri
 end
 
 function Runtime:_call_recruit(record_id: string?): boolean
-    if self.game_busy then
-        self:log("companion spawn blocked: game_busy")
-        self:_toast("Paused during mission or cutscene.", "warn")
+    local hold = self:_safety_hold()
+    if hold ~= nil then
+        self:log("companion spawn blocked: " .. hold)
+        self:_toast(self:_hold_message(hold), "warn")
         return false
     end
     if self:_player_in_vehicle() then
@@ -1376,7 +1595,7 @@ function Runtime:_remove_prompt()
 end
 
 function Runtime:_poll_prompt()
-    if self.game_busy then
+    if self:_safety_hold() ~= nil then
         self:_remove_prompt()
         return
     end
@@ -1465,7 +1684,7 @@ function Runtime:_poll_prompt()
 end
 
 function Runtime:_update_world_labels()
-    if self.game_busy or not self.name_tags_enabled or type(self.hooks.world_label) ~= "function" then
+    if self:_safety_hold() ~= nil or not self.name_tags_enabled or type(self.hooks.world_label) ~= "function" then
         return
     end
     local active = self.world.active_encounter
@@ -1497,10 +1716,11 @@ function Runtime:_process_actions()
     while #self.pending_actions > 0 do
         local action = table.remove(self.pending_actions, 1)
         local name = action.name
-        if self.game_busy and SAFETY_BLOCKED_ACTIONS[name] then
+        local hold = self:_safety_hold()
+        if hold ~= nil and SAFETY_BLOCKED_ACTIONS[name] then
             self.safety_blocks += 1
-            self:log("safety gate blocked action: " .. tostring(name))
-            self:_toast("Paused during mission or cutscene.", "warn")
+            self:log("safety gate blocked action: " .. tostring(name) .. " (" .. hold .. ")")
+            self:_toast(self:_hold_message(hold), "warn")
         elseif name == "simulate_assault" then
             local rec = self:_ensure_target_record()
             self:_apply_deed_to_record(rec, "assault")
@@ -1513,8 +1733,6 @@ function Runtime:_process_actions()
         elseif name == "trigger_ambush" then
             if self.world.active_encounter ~= nil then
                 self:_toast("An encounter is already active.", "warn")
-            elseif self.game_busy or self.mission_active then
-                self:_toast("Mission or cutscene active: ambushes are paused.", "warn")
             elseif self:_player_in_vehicle() then
                 self.safety_blocks += 1
                 self:log("safety gate blocked action: trigger_ambush (player_in_vehicle)")
@@ -1605,7 +1823,13 @@ function Runtime:_process_actions()
             self.world = World.new({ seed = self.opts.seed or Data.WORLD_SEED })
             self.tracked = nil
             self.last_encounter_attempt = -100.0
+            self.story_scene = nil
             self.dirty = true
+            if self.save_readonly then
+                self.save_readonly = false
+                self.load_problem = nil
+                self:log("world reset: save writes re-enabled")
+            end
             self:log("world reset")
             self:_toast("enRAGE VI world reset.")
         else
@@ -1639,7 +1863,7 @@ function Runtime:_cleanup_encounter_actors()
 end
 
 function Runtime:_default_spawn_ally(ally: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
-    if self.game_busy then
+    if self:_safety_hold() ~= nil then
         return false, "game_busy"
     end
     if self:_player_in_vehicle() then
@@ -1725,7 +1949,7 @@ function Runtime:_spawn_encounter_allies_if_needed()
 end
 
 function Runtime:_default_spawn(rec: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
-    if self.game_busy then
+    if self:_safety_hold() ~= nil then
         return false, "game_busy"
     end
     if self:_player_in_vehicle() then
@@ -1774,8 +1998,9 @@ function Runtime:_default_spawn(rec: any, player: any, on_ready: (string?, strin
 end
 
 function Runtime:_start_encounter(record_id: string): boolean
-    if self.game_busy then
-        self:log("safety gate blocked encounter start")
+    local hold = self:_safety_hold()
+    if hold ~= nil then
+        self:log("safety gate blocked encounter start (" .. hold .. ")")
         return false
     end
     if self:_player_in_vehicle() then
@@ -1925,7 +2150,7 @@ function Runtime:_poll_encounter(step: number)
         end
         return
     end
-    if self.game_busy or self.mission_active or self:_player_in_vehicle() then
+    if self:_safety_hold() ~= nil or self:_player_in_vehicle() then
         return
     end
     if self.time - self.last_encounter_attempt < (self.opts.encounter_check_interval or 5.0) then
@@ -1935,7 +2160,7 @@ function Runtime:_poll_encounter(step: number)
     local id = World.select_encounter(self.world, {
         day = self.world.day,
         district_id = self.district_id,
-        in_mission = self.game_busy or self.mission_active,
+        in_mission = false,
     })
     if id ~= nil then
         self:_start_encounter(id)
@@ -1948,7 +2173,7 @@ end
 
 function Runtime:_poll_ambient(_step: number)
     local h = self.hooks
-    if self.game_busy or self.player == nil or type(h.nearest_ped) ~= "function" then
+    if self:_safety_hold() ~= nil or self.player == nil or type(h.nearest_ped) ~= "function" then
         self.tracked = nil
         return
     end
@@ -2065,6 +2290,7 @@ end
 
 function Runtime:_poll_game(step: number)
     local h = self.hooks
+    self:_poll_settle()
     if type(h.mission_active) == "function" then
         local ok, active = pcall(h.mission_active)
         local now_active = ok and active == true
@@ -2087,13 +2313,17 @@ function Runtime:_poll_game(step: number)
         end
     end
     if busy_now ~= self.game_busy then
-        self.game_busy = busy_now
-        self.busy_reason = if busy_now then (busy_reason or "busy") else nil
         if busy_now then
+            self.game_busy = true
+            self.busy_reason = busy_reason or "busy"
             self:log("safety gate: paused (" .. tostring(self.busy_reason) .. ")")
             self:_enter_safety_pause()
         else
+            local cleared_from = self.busy_reason or "busy"
+            self.game_busy = false
+            self.busy_reason = nil
             self:log("safety gate: clear")
+            self:_start_settle(cleared_from, self.settle_seconds)
         end
     elseif busy_now then
         self.busy_reason = busy_reason or self.busy_reason or "busy"
@@ -2117,13 +2347,29 @@ function Runtime:_poll_game(step: number)
                 self.district_id = new_district
                 self:log("district: " .. Data.district(new_district).name)
             end
+            if self.last_pos ~= nil then
+                local elapsed = self.time - self.last_pos_time
+                local dx = player.x - self.last_pos.x
+                local dy = player.y - self.last_pos.y
+                local dist = math.sqrt(dx * dx + dy * dy)
+                if elapsed > 0 and elapsed <= 1.5 and dist > 200.0 then
+                    self:log(string.format("safety gate: world jump %.0fm in %.2fs - clearing transient actors", dist, elapsed))
+                    self:_start_settle("fast travel / jump", self.jump_settle_seconds)
+                    self:_enter_safety_pause(false)
+                end
+            end
+            self.last_pos = { x = player.x, y = player.y, z = if type(player.z) == "number" then player.z else 0.0 }
+            self.last_pos_time = self.time
         else
             self.player = nil
+            self.last_pos = nil
         end
     else
         self.player = nil
+        self.last_pos = nil
     end
     if self.player ~= nil then
+        self:_poll_scripted_scene()
         self:_poll_ambient(step)
         self:_poll_encounter(step)
         self:_spawn_encounter_allies_if_needed()
@@ -2184,7 +2430,7 @@ function Runtime:tick(dt: number)
         self:_poll_game(self.poll_interval)
     end
     self.save_accum += step
-    if self.dirty and self.save_accum >= self.save_interval then
+    if self.dirty and not self.save_readonly and self.save_accum >= self.save_interval then
         self:flush_save()
     end
 end
@@ -2214,6 +2460,8 @@ function Runtime:get_overlay_state(): any
         companions = companions_count,
         speech_enabled = self.speech_enabled,
         prompt_text = if self.prompt ~= nil then self.prompt.text else nil,
+        safety_hold = self:_safety_hold(),
+        save_readonly = self.save_readonly,
     })
     return {
         debug_overlay = self.debug_overlay,

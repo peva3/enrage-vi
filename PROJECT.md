@@ -28,13 +28,13 @@ Private proof-of-concept repository for **enRAGE VI** (working title), a GTA VI 
 - `mod/enrage_vi.luau` — VISE entry script (runtime wiring + HUD overlay).
 - `mod/lib/evi_*.luau` — 10 modules: data, rng, world, codec, persist, presenter, runtime, phone, speech, json.
 - `mod/phone_app/grudge/` — GRUDGE phone-kit app (`app.json`, `index.html`, original `icon.png`).
-- `mod/tests/*.test.luau` - 22 test files, 44 offline tests (including `safety_guardrails`).
+- `mod/tests/*.test.luau` - 23 test files, 48 offline tests (including `safety_guardrails` and `safety_calm`).
 - `third_party/phone-kit/` — phone-kit license/notice texts; `scripts/install-phone-kit.ps1` downloads/verifies the framework release.
 
 ## Commands
 
 ```powershell
-# offline tests + safety validator (44 passed, 0 failed expected)
+# offline tests + safety validator (48 passed, 0 failed expected)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<extracted VISE Developer SDK>"
 # safety validator only (native allowlist, forbidden mutation, pure-core isolation, save budget, phone patch)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\validate-safety.ps1
@@ -52,8 +52,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
 - Depth + GTA VI-native adaptation pass implemented: per-record needs/stress/goals (`need` interrogation question), crew agendas (`expand`/`money`/`revenge`/`hold`), **street memorials** (candlelight vigils), explicit crew war declarations + turf counts, encounter squads by hate tier spawned/voiced/cleaned in runtime; camps -> gang hideouts, supplies/treasury -> product/cash, funerals/processions -> street memorials, telegraphs -> burner messages; `EVIW2` schema 2 codec with legacy `EVIW1` decode. `docs/gap-analysis.md` maps every RDR2 subsystem to its GTA VI-native equivalent and tracks remaining GTA-native gaps.
 - Existing ambient NPC voice reuse implemented (`evi_speech.luau`, runtime `_speak`, `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE`, F4 toggle). Local AI voice generation for conversational gaps is scoped in `docs/voice-acting.md` (not built yet).
 - **GRUDGE in-game phone app (Tier B) implemented**: phone-kit 0.3.0 handset render target + WebView2 HTML/CSS/JS app (`mod/phone_app/grudge/`) with six tabs (PULSE/TARGETS/CREWS/WIRE/ALLIES/LAB) and original 128x128 icon; `evi_phone.luau` snapshots/actions + queue-poll bridge in `evi_runtime.luau`; shared runtime helpers with F4 menu; host preview and headless DOM checks pass; in-game phone tests P1–P9 pending. `docs/phone-app-research.md` updated.
-- **Base-game safety guardrails implemented**: composite `game_busy` gate (mission/cutscene/fade/no player control/dead player) pauses and cleans up own cast/companions/prompt and suppresses hints/speech/name tags; ambient eligibility excludes mission/random-event peds, players, non-humans, vehicle peds, own actors and already-fighting/dead peds; player-only damage attribution via `HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY`; vehicle guard defers/block spawns; 29-native allowlist validator enforces pure-core isolation, save blob budget and phone input patch allowlist and runs in tests/packaging (`docs/safety-guardrails.md`, manual checks S1-S8).
-- 44/44 offline tests pass across 22 files; static Luau + safety validation clean (11 files); packaged; deployed to local VODKA/VISE with phone-kit 0.3.0.
+- **Base-game safety guardrails implemented**: composite `game_busy` gate (mission/cutscene/fade/no player control/dead player) pauses and cleans up own cast/companions/prompt and suppresses hints/speech/name tags; RDR2 enRAGE-inspired calm windows (3 s load grace, 2.5 s post-busy settle, >200 m jump cleanup + 4 s settle keeping companions, best-effort 15 min story-scene/random-event hold on nearest non-owned mission entity); read-only save fail-safe for unreadable existing blobs until explicit Reset world; ambient eligibility excludes mission/random-event peds, players, non-humans, vehicle peds, own actors and already-fighting/dead peds; player-only damage attribution via `HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY`; vehicle guard defers/blocks spawns; 29-native allowlist validator enforces pure-core isolation, save blob budget, calm markers/options and phone input patch allowlist and runs in tests/packaging (`docs/safety-guardrails.md`, `docs/rdr2-enrage-compatibility-notes.md`, manual checks S1-S9).
+- 48/48 offline tests pass across 23 files; static Luau + safety validation clean (11 files); packaged; deployed to local VODKA/VISE with phone-kit 0.3.0.
 - **In-game manual verification pending** (`docs/manual-test-checklist.md`, starting with phone tests P1–P9). Native prompt/name-tag/companion/spawn/damage/save-blob and phone-tile/render-target/input behaviour have not yet been observed in a running game by the agent.
 - Public release / licensing matters deferred until before any public release.
 

@@ -33,6 +33,7 @@ if (Test-Path -LiteralPath $appSrc) {
 Copy-Item -LiteralPath (Join-Path $repo 'README.md') -Destination (Join-Path $stage 'README.md')
 Copy-Item -LiteralPath (Join-Path $repo 'docs\manual-test-checklist.md') -Destination (Join-Path $stage 'MANUAL_TEST_CHECKLIST.md')
 Copy-Item -LiteralPath (Join-Path $repo 'docs\safety-guardrails.md') -Destination (Join-Path $stage 'SAFETY_GUARDRAILS.md')
+Copy-Item -LiteralPath (Join-Path $repo 'docs\rdr2-enrage-compatibility-notes.md') -Destination (Join-Path $stage 'RDR2_ENRAGE_COMPATIBILITY.md')
 Copy-Item -LiteralPath (Join-Path $repo 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $stage 'THIRD_PARTY_NOTICES.md')
 $thirdPartySrc = Join-Path $repo 'third_party\phone-kit'
 $thirdPartyDst = Join-Path $stage 'third_party\phone-kit'
@@ -69,7 +70,7 @@ enRAGE VI POC - install into a VISE-enabled VODKA folder
    - Open the phone (D-pad Up), select the GRUDGE tile and press A/Cross.
    - F8 toggles the enRAGE VI debug overlay.
    - F4 opens VISE Menu; open "Extensions & Custom Menus" -> "enRAGE VI" for fallback actions.
-   - Before sharing, run the base-game safety checks S1-S8 in MANUAL_TEST_CHECKLIST.md; see SAFETY_GUARDRAILS.md for how the mod stays out of missions, cutscenes and scripted events.
+   - Before sharing, run the base-game safety checks S1-S9 in MANUAL_TEST_CHECKLIST.md; see SAFETY_GUARDRAILS.md for how the mod stays out of missions, cutscenes and scripted events.
 
 From the repository root, scripts\install-to-vodka.ps1 automates step 3; scripts\install-phone-kit.ps1 automates step 2.
 "@

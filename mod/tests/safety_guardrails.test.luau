@@ -27,6 +27,7 @@ local function baseHooks(state, extra)
         ped_exists = function() return true end,
         ped_dead = function() return state.dead == true end,
         ped_eligible = function(_h) return state.eligible ~= false end,
+        ped_mission_entity = function(h) return state.mission_entity == h end,
         ped_in_combat = function(_h, _p) return state.fighting == true end,
         player_in_vehicle = function(_p) return state.in_vehicle == true end,
         damaged_by_player = function(_h, _p) return state.attributed end,
@@ -144,13 +145,24 @@ T.test("safety gate pauses encounters, companions, prompts and actions during mi
     T.truthy(string.find(joined, "safety gate blocked action: trigger_ambush", 1, true) ~= nil)
     T.truthy(string.find(joined, "safety gate blocked action: simulate_assault", 1, true) ~= nil)
 
-    -- Clearing the gate resumes mod actions.
+    -- Clearing the gate starts a short settle window before content resumes.
     state.busy = false
     rt:tick(0.5)
     T.equal(rt.game_busy, false)
-    T.truthy(string.find(table.concat(rt.logs, "\n"), "safety gate: clear", 1, true) ~= nil)
+    joined = table.concat(rt.logs, "\n")
+    T.truthy(string.find(joined, "safety gate: clear", 1, true) ~= nil)
+    T.truthy(string.find(joined, "safety gate: settling (2.5s) after cutscene", 1, true) ~= nil)
     rt:queue_action("trigger_ambush")
-    rt:tick(0.5)
+    rt:tick(0.1)
+    T.equal(state.nemesis_spawns, 1)
+    T.equal(rt.tracked, nil)
+    joined = table.concat(rt.logs, "\n")
+    T.truthy(string.find(joined, "safety gate blocked action: trigger_ambush (settling)", 1, true) ~= nil)
+    for _ = 1, 6 do
+        rt:tick(0.5)
+    end
+    rt:queue_action("trigger_ambush")
+    rt:tick(0.1)
     T.equal(state.nemesis_spawns, 2)
     T.truthy(rt.world.active_encounter ~= nil)
 end)

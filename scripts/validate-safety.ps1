@@ -59,7 +59,9 @@ $forbiddenSourcePatterns = @(
 
 $requiredRuntimeMarkers = @(
     'game_busy', 'ped_eligible', 'damaged_by_player', '_enter_safety_pause',
-    '_ambient_eligible', '_is_own_actor', 'SAFETY_BLOCKED_ACTIONS', 'safety gate: paused'
+    '_ambient_eligible', '_is_own_actor', 'SAFETY_BLOCKED_ACTIONS', 'safety gate: paused',
+    '_safety_hold', '_start_settle', '_poll_scripted_scene', 'story scene nearby',
+    'world jump', 'save_readonly'
 )
 $requiredSafetyNatives = @(
     'ANIMSCENE::_IS_CUTSCENE_PLAYING', 'ENTITY::IS_ENTITY_A_MISSION_ENTITY',
@@ -163,6 +165,13 @@ if (Test-Path -LiteralPath $runtimePath) {
     foreach ($native in $requiredSafetyNatives) {
         if ($runtimeClean.IndexOf('"' + $native + '"', [System.StringComparison]::Ordinal) -lt 0) {
             Add-Error ("evi_runtime.luau: required safety native '{0}' is missing" -f $native)
+        }
+    }
+}
+if ($sourceClean.ContainsKey($entryPath)) {
+    foreach ($marker in @('initial_settle_seconds', 'settle_seconds', 'jump_settle_seconds')) {
+        if ($sourceClean[$entryPath].IndexOf($marker, [System.StringComparison]::Ordinal) -lt 0) {
+            Add-Error ("enrage_vi.luau: production entry must configure '{0}' so load/settle grace is active in game" -f $marker)
         }
     }
 }

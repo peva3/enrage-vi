@@ -123,12 +123,18 @@ T.test("runtime defers encounters during missions and automatically selects elig
     T.equal(rt.mission_active, true)
     T.equal(state.spawned, 0)
     T.equal(rt.world.active_encounter, nil)
-    -- Leave the mission; after the check interval the eligible record triggers itself.
+    -- Leave the mission: the settle window holds spawning for 2.5 s first.
     state.mission = false
     rt:tick(0.5)
     rt:tick(0.5)
     rt:tick(0.5)
     T.equal(rt.mission_active, false)
+    T.equal(state.spawned, 0)
+    T.equal(rt:_safety_hold(), "settling")
+    for _ = 1, 5 do
+        rt:tick(0.5)
+    end
+    T.equal(rt:_safety_hold(), nil)
     T.equal(state.spawned, 1)
     T.truthy(rt.world.active_encounter ~= nil)
     T.equal(rt.world.active_encounter.record_id, rec.id)

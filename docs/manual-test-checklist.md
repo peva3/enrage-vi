@@ -1,6 +1,6 @@
 # Manual In-Game Test Checklist (VODKA + VISE)
 
-> Offline suite: **44/44 tests passing across 22 files**, strict Luau validator + safety validator clean (see `docs/test-report.md` and `docs/safety-guardrails.md`). This checklist covers the live in-game run on VODKA, including the base-game safety checks S1-S8.
+> Offline suite: **48/48 tests passing across 23 files**, strict Luau validator + safety validator clean (see `docs/test-report.md` and `docs/safety-guardrails.md`). This checklist covers the live in-game run on VODKA, including the base-game safety checks S1-S9.
 
 ## Current deployment state (local machine, 2026-12-19)
 
@@ -14,6 +14,7 @@
   - `C:\Games\GTA-VI\Vodka\scripts\enrage_vi.luau`
   - `C:\Games\GTA-VI\Vodka\scripts\lib\evi_*.luau` (10 modules, including `evi_phone.luau`)
   - `C:\Games\GTA-VI\Vodka\scripts\phone_kit\apps\grudge\` (`app.json`, `index.html`, `icon.png`)
+- On launch/load expect `[evi] safety gate: settling (3.0s) after loading` and after ~3 s `[evi] safety gate: settled (loading)`; no ambush/ped adoption is accepted during that window.
 - Re-deploy any time from the repo: `scripts\install-phone-kit.ps1 -Target C:\Games\GTA-VI\Vodka` (once per machine/update) then `scripts\install-to-vodka.ps1`.
 
 ## Before launching
@@ -26,7 +27,7 @@
 
 | # | Action | Expected |
 | --- | --- | --- |
-| M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Speech: on | Recruits: 0 | Companions: 0 | Hideouts found: 0/8`, top nemeses list, latest chronicle. No persistent footer hint is drawn at the bottom-left of the game. |
+| M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Speech: on | Recruits: 0 | Companions: 0 | Hideouts found: 0/8`, top nemeses list, latest chronicle. If a calm window is active a `SAFETY HOLD: <reason> - spawning and adoption paused` line appears. No persistent footer hint is drawn at the bottom-left of the game. |
 | M2 | Press **F8** again | Debug panel hides |
 | M3 | **F4 -> Extensions & Custom Menus -> enRAGE VI** | Page with 23 actions: Simulate assault/killing/kindness, Trigger ambush now, Advance world day, Interrogate, Send peace/threatening message, Recruit, Call a recruit, Dismiss companions, Hit local gang hideout, Toggle mask, Print/Show trauma/X-ray wounds, Locate top nemesis, Show crew hierarchy panel, Print chronicle/local news/factions, Toggle in-world name tags, Toggle NPC voice reuse, Toggle debug overlay, Reset world |
 | M4 | Check `vise.log` | `[evi] new world created: day 1, 32 records`, `[evi] phone bridge: attached`, `district: ...`, no `Luau ... failed` from `enrage_vi.luau` or `phone_kit_runtime.luau` |
@@ -53,20 +54,21 @@ Phone app limitations in this build:
 - Requires **phone-kit 0.3.0** and the Windows WebView2 runtime (installed on this machine). If phone-kit or WebView2 fails, the GRUDGE tile will not appear and the F4/F8 interfaces still work. The host uses ~300–500 MB while an app is open and renders at 15–30 fps (fine for lists/settings).
 - The first GRUDGE build covers the mod menu plus dossiers, burner messages, hideout hits, news/chronicle/vigils, recruits and simulation. Roadmap items not yet in the app: GPS route buttons, callable Contacts/native call screen, reading stock WhatUp messages/reminders (VISE 0.9.1 does not support writing them), and physical hideout/operation scenes.
 
-## Base-game safety checks (S1-S8)
+## Base-game safety checks (S1-S9)
 
-> These are the live guardrail tests. Save backup first. Watch `Vodka\vise.log` for `[evi] safety gate: paused (...)` and `[evi] safety gate: clear`.
+> These are the live guardrail tests. Save backup first. Watch `Vodka\vise.log` for `[evi] safety gate: paused (...)`, `clear`, `settling (...)`, `settled (...)`, `story scene nearby`, `story scene over`, `world jump` and `save_readonly` / read-only lines.
 
 | # | Action | Expected |
 | --- | --- | --- |
-| S1 | Trigger an ambush (`Trigger ambush now`), call a recruit, then start a story mission | While the mission is active the log shows `safety gate: paused (mission)`; the active ambush and spawned companions are cleaned up (nemesis/companions gone, prompt removed); no new ambush spawns during the mission; mission cutscenes, objectives and prompts are unaffected; after the mission `safety gate: clear` appears and mod actions work again |
-| S2 | Play through a cutscene and a screen fade/loading transition while free-roaming | No ambush spawn, ped adoption, prompt, name card or native hint box writes from enRAGE VI during cutscene/fade; log shows `safety gate: paused (cutscene)` / `(fade)` and `clear` after |
-| S3 | Find a random event or scripted encounter (e.g. roadside/street event), observe or fight its NPCs | Scripted/random-event peds (`IS_ENTITY_A_MISSION_ENTITY`) are never adopted as nemeses, never deleted or duplicated by the mod, and no `game deed` log is written for them; the event itself still completes normally |
-| S4 | During a mission or cutscene, try F4/GRUDGE actions `Trigger ambush now`, `Call a recruit`, `Simulate assault/killing/kindness` | Actions are rejected/blocked with `Paused during mission or cutscene.` (or phone `Paused...` result), no spawns/deeds occur, `safety gate blocked action: ...` is logged; toggles/status reads still work |
+| S1 | Trigger an ambush (`Trigger ambush now`), call a recruit, then start a story mission | While the mission is active the log shows `safety gate: paused (mission)`; the active ambush and spawned companions are cleaned up (nemesis/companions gone, prompt removed); no new ambush spawns during the mission; mission cutscenes, objectives and prompts are unaffected; after the mission `safety gate: clear` then `safety gate: settling (2.5s) after mission` appears, no ambush/adoption starts for ~2.5 s, `safety gate: settled (mission)` appears, and mod actions work again |
+| S2 | Play through a cutscene and a screen fade/loading transition while free-roaming | No ambush spawn, ped adoption, prompt, name card or native hint box writes from enRAGE VI during cutscene/fade; log shows `safety gate: paused (cutscene)` / `(fade)`, `clear`, then `settling (2.5s) after ...`. If the game leaves scripted mission-entity peds near the player after the scene, the log shows `safety gate: story scene nearby (scripted mission entity) - holding new content up to 900s`; F4/GRUDGE spawn actions report the scripted-scene pause and nothing new spawns until the log shows `safety gate: story scene over (...)` |
+| S3 | Find a random event or scripted encounter (e.g. roadside/street event), observe or fight its NPCs | Scripted/random-event peds (`IS_ENTITY_A_MISSION_ENTITY`) are never adopted as nemeses, never deleted or duplicated by the mod, and no `game deed` log is written for them; if one is the nearest ped, a story-scene hold starts and no mod encounter/adoption runs nearby; the event itself still completes normally |
+| S4 | During a mission, cutscene, settle window or scripted-scene hold, try F4/GRUDGE actions `Trigger ambush now`, `Call a recruit`, `Simulate assault/killing/kindness` | Actions are rejected/blocked with `Action paused during mission or cutscene.` / `Action paused: settling...` / `Action paused: a scripted scene...` (or the phone result message), no spawns/deeds occur, `safety gate blocked action: <action> (<reason>)` is logged; toggles/status reads still work |
 | S5 | While driving or riding a vehicle, wait for auto encounters and try `Trigger ambush now` / `Call a recruit` | Automatic ambush is deferred (`player in vehicle`/deferred log, no spawn); manual ambush and recruit call are rejected with `Get out of the vehicle...` / phone message; after getting out on foot, normal ambush/call works |
-| S6 | Hot-reload enRAGE VI script via VISE or quit/reload the save while an ambush or companion exists | Our spawned nemesis/allies/companions and prompt are removed cleanly; no orphaned mod peds or stuck interaction prompts remain; base game cinematics/controls are normal; no Luau errors in `vise.log` |
-| S7 | Save and reload mid-story (after a mission starts/completes) with mod state dirty | Story save still loads normally; mission progress intact; mod world loads from its own `enRAGE VI` blobs (`[evi] loaded world`) with no save blob errors or game-save corruption |
-| S8 | Free-roam for 10-15 minutes doing normal activities: missions, random events, wanted/police, shops, vehicles, stock phone | Random events, missions, encounters, wanted state, shops and phone still work normally; no `[evi]` errors; `safety gate` lines explain any intentional pauses; no duplicate/missing story NPCs or floating orphaned mod peds |
+| S6 | Hot-reload enRAGE VI script via VISE or quit/reload the save while an ambush or companion exists | Our spawned nemesis/allies/companions and prompt are removed cleanly; no orphaned mod peds or stuck interaction prompts remain; base game cinematics/controls are normal; no Luau errors in `vise.log`; after load/clear the 3 s load grace / 2.5 s settle is logged and no encounter starts immediately |
+| S7 | Save and reload mid-story (after a mission starts/completes) with mod state dirty | Story save still loads normally; mission progress intact; mod world loads from its own `enRAGE VI` blobs (`[evi] loaded world`) with no save blob errors or game-save corruption. Optional negative check on a throwaway save only: if one `enRAGE VI` blob is unreadable/corrupt, the log shows `saved world unreadable (...); running read-only`, F8 shows `SAVE READ-ONLY`, auto-save does not overwrite the blobs, and only an explicit Reset world logs `world reset: save writes re-enabled` |
+| S8 | Free-roam for 10-15 minutes doing normal activities: missions, random events, wanted/police, shops, vehicles, stock phone | Random events, missions, encounters, wanted state, shops and phone still work normally; no `[evi]` errors; `safety gate`/settle/story-scene lines explain any intentional pauses; no duplicate/missing story NPCs or floating orphaned mod peds |
+| S9 | While free-roaming with an active ambush or companions, trigger a fast travel / respawn / long-range teleport (or load a save at a distant location) | Log shows `safety gate: world jump <N>m in <t>s - clearing transient actors`; active encounter cast and prompt are cleaned up and tracking cleared; companions are kept across a jump (dismissed on death/mission busy gate); a 4 s settle follows and no ambush starts until `settled (fast travel / jump)` |
 
 ## Core loop tests
 
@@ -93,7 +95,7 @@ Phone app limitations in this build:
 | E6 | Let the companion take damage/die or dismiss via **Dismiss companions** | On death: toast `<Name> went down.` and companion removed; dismiss: toast `Companions dismissed.` and follower deleted; F8 `Companions: 0` |
 | E7 | Trigger another ambush and kill the nemesis | Toast/hint `You killed <Name>.`; record dead, succession runs, actor cleaned up; log `encounter resolved: killed` |
 | E8 | Trigger ambush, run/drive > 85 m away for a few seconds | Toast/hint `<Name> escaped.`; record alive, hate rises, cooldown 2 days |
-| E9 | Trigger ambush, then start a story mission | Encounter aborts (`<Name> slipped back into ...`), spawned cast/companions cleaned up, no new ambushes while `vise.story.is_mission_active()` is true; log shows `safety gate: paused (mission)` and `clear` after |
+| E9 | Trigger ambush, then start a story mission | Encounter aborts (`<Name> slipped back into ...`), spawned cast/companions cleaned up, no new ambushes while `vise.story.is_mission_active()` is true; log shows `safety gate: paused (mission)`, `clear` after and then `settling (2.5s) after mission` before new content resumes |
 
 ## Gang hideouts, mask, trauma/X-ray, routine, burner messages
 
@@ -133,7 +135,8 @@ Local AI voice generation for the conversational gaps (interrogation answers, sp
 - Hideout ownership is core data; a **Hit local gang hideout** action hits the crew hideout in your current district from your position mapping (district centers are approximate authored coordinates). There are no physical hideout guards/interiors, no contraband cargo-run operations and no radar blips yet. No camping, trains, stagecoaches or wagons exist in this mod.
 - Trauma/X-ray wounds are deterministic records/panel text, not a rendered kill-camera view.
 - Name tags use `debug_draw` world labels; they need the VISE overlay (`enable_overlay = true`).
-- Story-save blobs use up to 15 chunks of 3500 bytes + manifest under names `enRAGE VI` and `enRAGE VI 1..N`; falls back to `vise.storage`.
+- Story-save blobs use up to 15 chunks of 3500 bytes + manifest under names `enRAGE VI` and `enRAGE VI 1..N`; falls back to `vise.storage`. An unreadable/corrupt existing blob puts the runtime in read-only mode (no auto-save overwrite) until explicit Reset world.
+- Calm windows: 3 s load grace, 2.5 s settle after busy-gate release, 4 s settle after a >200 m jump (clears encounter/cast/prompt, keeps companions), and up to 15 min story-scene hold while the nearest non-owned mission entity stays within 200 m. The story-scene check is best-effort (closest ped only); random-event peds not flagged as mission entities are not detected; no explicit wanted/law, interior or weapon-banned-zone hold yet.
 - F8 is assumed free (VODKA defaults F5-F7, F9-F11). If it conflicts, change `pressed_debug` in `mod/lib/evi_runtime.luau` or use the VISE menu.
 - Phone app (GRUDGE): one tile only (stock grid has 15/16 slots; VISE 0.9.1 handles custom-app paging if other mods also add tiles). The tile is inserted via VISE's phone script-heap path; the save backup is your safety net for the first run. The app polls the world every 2 s while open and refreshes after each action; `vise.log` includes `[evi] phone action: ...` for dispatched actions and `[phone-kit] input ...` for recognized pad presses. Check `C:\Games\GTA-VI\Vodka\vise.log` for `phone-kit` lines and `Vodka\phone_kit_host.log` if the tile or frames fail. **Mouse clicking is not supported** by phone-kit/iFruit; use D-pad/arrows, controller, or keyboard. The patched phone-kit runtime reads PlayStation pads through the game's own control actions because VISE 0.9.1's `vise.input.pad_connected()` reported false with the DualSense pad on this setup.
 

@@ -6,7 +6,11 @@
 
 local Runtime = require("evi_runtime")
 
-local runtime = Runtime.new()
+local runtime = Runtime.new({
+    initial_settle_seconds = 3.0,
+    settle_seconds = 2.5,
+    jump_settle_seconds = 4.0,
+})
 runtime:init()
 
 local function ui_available(): boolean
