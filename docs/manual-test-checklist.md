@@ -1,6 +1,6 @@
 # Manual In-Game Test Checklist (VODKA + VISE)
 
-> Offline suite: **31/31 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
+> Offline suite: **36/36 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
 
 ## Current deployment state (local machine, 2026-12-19)
 
@@ -30,22 +30,22 @@
 
 | # | Action | Expected |
 | --- | --- | --- |
-| T1 | Hit/shoot any ambient ped once | Toast `Assaulted <Name>: hate +...`, game hint box + top-center name card with name, temper, rank/faction, traits, quirk, district, trade, hate, temper text, `Routine (morning/afternoon/night): ...`; once hate reaches 25 a `Resentful` tier line appears |
+| T1 | Hit/shoot any ambient ped once | Toast `Assaulted <Name>: hate +...`, game hint box + top-center name card with name, temper, rank/faction, traits, quirk, district, trade, hate, temper text, `Needs: <need> | Stress: <n>/100 | Goal: <goal>`, `Routine (morning/afternoon/night): ...`; once hate reaches 25 a `Resentful` tier line appears |
 | T2 | Press F8 | Records count increased, top nemeses shows the adopted ped; log `adopted ambient ped as ...`, `game deed assault -> ...`, `prompt:` maybe; **in-world floating name tag** appears above the tracked ped (`<Name> (Calm/Resentful)`) |
 | T3 | Finish the ped | Toast/hint `Killed <Name>`; X-ray wound recorded (`show_xray` logs `XRAY <Name>: ...`, reader panel opens); death chronicle/news; kin/friend relation hate rises and may fill vacancy via promotion |
 | T4 | Save, quit, relaunch, load same save | F8 shows same day/records; adopted record persists; log `loaded world: ...` |
-| T5 | Click **Advance world day** | Toast/hint `Day N+1...`; F8 day increments; possible war/promotion/camp-captured toasts; camp supplies/treasury grow; newspapers republished |
+| T5 | Click **Advance world day** | Toast/hint `Day N+1...`; F8 day increments; possible war/promotion/camp-captured/funeral toasts (`Funeral procession for <name> in <district>.` on the day after a kill); camp supplies/treasury grow; newspapers republished |
 | T6 | Click **Show local newspaper** (Print local newspaper) | Overlay reader panel opens bottom-left with `THE <DISTRICT PAPER> - DAY N` and article headlines/bodies; log gets `NEWS ...` |
-| T7 | Click **Show faction hierarchy panel** | Overlay panel lists 8 factions, supplies/treasury/WAR status, every `[Leader]/[Underboss]/[Captain]/[Soldier]` with temper, hate and tier |
+| T7 | Click **Show faction hierarchy panel** | Overlay panel lists 8 factions with `agenda <expand/money/revenge/hold>`, `territory N/8`, supplies/treasury/WAR status, every `[Leader]/[Underboss]/[Captain]/[Soldier]` with temper, hate and tier |
 | T8 | Click **Print chronicle to log** | Overlay panel `CHRONICLE` with `[Dn] ...` entries and log lines |
 
 ## Encounter, prompts and companions
 
 | # | Action | Expected |
 | --- | --- | --- |
-| E1 | Click **Trigger ambush now** in free roam | Name card + toast + hint `<Name> is coming for you in <district>.`; a ped spawns ~22 m behind you and attacks (`TASK_COMBAT_PED`); F8 shows `ACTIVE ENCOUNTER`; floating name tag above the nemesis |
+| E1 | Click **Trigger ambush now** in free roam | Name card + toast + hint `<Name> is coming for you in <district>.`; the nemesis spawns ~22 m behind you and attacks (`TASK_COMBAT_PED`); if its hate is Vengeful/Murderous, 1–2 faction allies spawn alongside it (same combat target, each with a floating tag + taunt bark); F8 shows `ACTIVE ENCOUNTER: <name> (approaching, squad N)`; floating name tag above the nemesis |
 | E2 | Walk within ~8 m of the active nemesis while it is still healthy | A native world prompt appears on the nemesis: `INTERROGATE <NAME>`; F8 shows `Prompt: INTERROGATE ...` |
-| E3 | Press the interact prompt repeatedly | Each press cycles questions: leader -> supplies -> plans -> grudge; toast/hint/log show the answer (`INTERROGATION <name> [question]: ...`); prompt stays |
+| E3 | Press the interact prompt repeatedly | Each press cycles questions: leader -> supplies -> plans -> grudge -> need; toast/hint/log show the answer (`INTERROGATION <name> [question]: ...`); prompt stays |
 | E4 | Damage the nemesis until its health is <= 60 (weakened) | Prompt switches to `SPARE & RECRUIT <NAME>`; pressing it turns the nemesis (`<Name> rides with you now.`), clears the encounter, stops the fight, adds to recruits (`Recruits: 1` in F8) |
 | E5 | Click **Call a recruit** | A follower ped spawns beside you, joins your ped group and follows (`companions` count 1 in F8, toast `<Name> joins you.`, hint `RECRUIT`); log `companion spawned: ...` |
 | E6 | Let the companion take damage/die or dismiss via **Dismiss companions** | On death: toast `<Name> went down.` and companion removed; dismiss: toast `Companions dismissed.` and follower deleted; F8 `Companions: 0` |

@@ -23,15 +23,15 @@ Private proof-of-concept repository for **enRAGE VI** (working title), a GTA VI 
 ## Layout
 
 - `SCOPE.md`, `README.md`, `PROJECT.md`, `TODO.md` — scoping, overview, repo facts, tracking.
-- `docs/` — architecture, manual test checklist, voice-acting research/scope, test report, ADRs.
+- `docs/` — architecture, manual test checklist, voice-acting research/scope, gap analysis vs RDR2 enRAGE, test report, ADRs.
 - `mod/enrage_vi.luau` — VISE entry script (runtime wiring + HUD overlay).
 - `mod/lib/evi_*.luau` — 9 modules: data, rng, world, codec, persist, presenter, runtime, speech, json.
-- `mod/tests/*.test.luau` — 15 test files, 31 offline tests.
+- `mod/tests/*.test.luau` — 18 test files, 36 offline tests.
 
 ## Commands
 
 ```powershell
-# offline tests (31 passed, 0 failed expected)
+# offline tests (36 passed, 0 failed expected)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<extracted VISE Developer SDK>"
 # package
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
@@ -39,11 +39,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
 ```
 
-## Status (2026-12-19, expanded build + ambient voice reuse)
+## Status (2026-12-19, expanded build + depth pass + ambient voice reuse)
 
 - Expanded build implemented: full enRAGE pillar set plus camps/raids/captures, mask/disguise, X-ray wounds, deterministic routines, native interaction prompts (interrogate/spare-recruit), in-world name tags, recruit companions, native hint box and overlay reader panels (newspaper, chronicle, hierarchy, X-ray, routine).
+- Depth pass implemented: per-record needs/stress/goals (`need` interrogation question), faction agendas (`expand`/`money`/`revenge`/`hold`), funerals/processions, explicit war declarations + territory counts, encounter squads by hate tier spawned/voiced/cleaned in runtime; `docs/gap-analysis.md` tracks gaps vs RDR2 enRAGE.
 - Existing ambient NPC voice reuse implemented (`evi_speech.luau`, runtime `_speak`, `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE`, F4 toggle). Local AI voice generation for conversational gaps is scoped in `docs/voice-acting.md` (not built yet).
-- 31/31 offline tests pass across 15 files; static validation clean; packaged; deployed to local VODKA/VISE.
+- 36/36 offline tests pass across 18 files; static validation clean; packaged; deployed to local VODKA/VISE.
 - **In-game manual verification pending** (`docs/manual-test-checklist.md`). Native prompt/name-tag/companion/spawn/damage/save-blob behaviour has not yet been observed in a running game by the agent.
 - Public release / licensing matters deferred until before any public release.
 

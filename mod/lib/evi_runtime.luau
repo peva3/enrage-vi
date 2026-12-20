@@ -271,6 +271,8 @@ function Runtime.new(opts: any?): any
         mission_active = false,
         tracked = nil,
         encounter_handle = nil,
+        encounter_ally_handles = {},
+        encounter_allies_started = false,
         encounter_started = 0.0,
         encounter_escape = 0.0,
         encounter_spawn_failed = false,
@@ -1337,9 +1339,91 @@ function Runtime:_cleanup_encounter_actors()
     end
     self:_remove_prompt()
     self.encounter_handle = nil
+    self.encounter_ally_handles = {}
+    self.encounter_allies_started = false
     self.encounter_spawn_failed = false
     self.spawn_pending = false
     self.encounter_escape = 0.0
+end
+
+function Runtime:_default_spawn_ally(ally: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
+    if NpcDirector == nil or self.cast == nil then
+        return false, "no_encounter_director"
+    end
+    local offset = 4.0 + (#self.encounter_ally_handles + 1) * 2.0
+    local x = player.x + offset
+    local y = player.y + 2.0
+    local z = player.z
+    local model = ally.model or Data.MODEL_DEFAULT
+    local cast = self.cast
+    local ok, err = pcall(function()
+        cast:spawn_async({
+            model = model,
+            x = x,
+            y = y,
+            z = z,
+            heading = player.heading or 0.0,
+            snap_ground = true,
+            block_non_temp_events = false,
+            mission_entity = true,
+            behavior = "none",
+            tag = "ally_" .. ally.id,
+            timeout_ms = 5000,
+        }, function(ped: string?, spawn_err: string?)
+            if ped ~= nil then
+                if player.ped ~= nil then
+                    pcall(NpcDirector.set_combat_target, ped, player.ped)
+                end
+                on_ready(ped, nil)
+            else
+                on_ready(nil, spawn_err or "spawn_failed")
+            end
+        end)
+    end)
+    if not ok then
+        return false, tostring(err)
+    end
+    return true, nil
+end
+
+function Runtime:_spawn_encounter_allies_if_needed()
+    local active = self.world.active_encounter
+    if active == nil or self.encounter_handle == nil or self.encounter_spawn_failed or self.encounter_allies_started then
+        return
+    end
+    self.encounter_allies_started = true
+    local ally_ids = active.ally_ids or {}
+    if #ally_ids == 0 then
+        return
+    end
+    local main_rec = self.world.records[active.record_id]
+    for _, aid in ipairs(ally_ids) do
+        local ally = self.world.records[aid]
+        if ally ~= nil and ally.status == "alive" then
+            local main_id = active.record_id
+            local function on_ally(handle: string?, err: string?)
+                if handle ~= nil then
+                    if self.world.active_encounter ~= nil and self.world.active_encounter.record_id == main_id then
+                        self.encounter_ally_handles[aid] = handle
+                        self:log(string.format("encounter ally spawned: %s (%s)", ally.name, aid))
+                        self:_speak(handle, "encounter_start")
+                    end
+                else
+                    self:log("encounter ally spawn failed: " .. tostring(err))
+                end
+            end
+            if type(self.hooks.spawn_ally) == "function" then
+                local ok = pcall(self.hooks.spawn_ally, main_rec, ally, self.player, on_ally)
+                if not ok then
+                    self:log("ally hook failed for " .. ally.name)
+                end
+            elseif self.cast ~= nil and self.player ~= nil then
+                pcall(function()
+                    self:_default_spawn_ally(ally, self.player, on_ally)
+                end)
+            end
+        end
+    end
 end
 
 function Runtime:_default_spawn(rec: any, player: any, on_ready: (string?, string?) -> ()): (boolean, string?)
@@ -1395,6 +1479,8 @@ function Runtime:_start_encounter(record_id: string): boolean
         return false
     end
     self.encounter_handle = nil
+    self.encounter_ally_handles = {}
+    self.encounter_allies_started = false
     self.encounter_spawn_failed = false
     self.spawn_pending = true
     self.encounter_started = self.time
@@ -1671,6 +1757,7 @@ function Runtime:_poll_game(step: number)
     if self.player ~= nil then
         self:_poll_ambient(step)
         self:_poll_encounter(step)
+        self:_spawn_encounter_allies_if_needed()
     end
     self:_poll_companions()
 end

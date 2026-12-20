@@ -1,4 +1,4 @@
-# Test Report — 2026-12-19 (expanded build)
+# Test Report — 2026-12-19 (expanded build + depth pass)
 
 ## Offline test suite (VISE Mod Test Kit, real Luau plugin + fake game)
 
@@ -14,7 +14,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseS
   --json "$env:TEMP\evi-test-report.json"
 ```
 
-Result: **31 passed, 0 failed (15 files)**, duration ~2–3 s (`vise.mod_test_report.v1`).
+Result: **36 passed, 0 failed (18 files)**, duration ~3–4 s (`vise.mod_test_report.v1`).
 
 | File | Tests | Coverage |
 | --- | --- | --- |
@@ -27,6 +27,9 @@ Result: **31 passed, 0 failed (15 files)**, duration ~2–3 s (`vise.mod_test_re
 | `tests/runtime_encounters.test.luau` | 2 | Runtime ambush spawn hook → active encounter → killed / escaped / mission abort; auto-selection after check interval with mission gating |
 | `tests/runtime_prompts.test.luau` | 1 | Native prompt created on active nemesis (`INTERROGATE`), presses cycle interrogation questions (leader → supplies), weakened nemesis prompt becomes `SPARE & RECRUIT`, pressing it recruits the nemesis, clears the encounter and emits hint/toast/log |
 | `tests/runtime_companions.test.luau` | 1 | In-world name tags drawn per tick and hidden by toggle, call recruit spawns companion callback, companion-down detection on poll, dismiss, mask toggle, X-ray/routine panels, camp raid action, hierarchy/newspaper reader panels in overlay state |
+| `tests/core_depth.test.luau` | 3 | Needs/stress/goals generated, stress moves with hostile deeds and kindness, `need` interrogation question, presenter card lines; faction agendas valid & shown, initial/declared wars, funeral scheduling + next-day procession chronicle/news/event, territory counts on camp capture; squad allies by hate tier (Resentful 0, Vengeful 1, Murderous 2) drawn from living faction members |
+| `tests/runtime_squad.test.luau` | 1 | Runtime ambush at Murderous spawns 2 allies via `spawn_ally` hook, stores handles, speaks taunt on main + both allies, debug line `squad 3`, cleanup clears ally handles and encounter on main death |
+| `tests/world_roundtrip_depth.test.luau` | 1 | Codec round-trips needs/stress/goals, faction agendas, declared war relations, funerals and active encounter `ally_ids` deterministically |
 | `tests/speech.test.luau` | 2 | Existing ambient voice context hashes + interaction mapping (`encounter_start`, `assault_victim`, `interrogate`, `spare_recruit`, `recruit_spawn`, `kindness`, etc.) and exact 0x48-byte `PLAY_PED_AMBIENT_SPEECH_NATIVE` request layout (context, force id, variation, params hash, template qwords) |
 | `tests/runtime_speech.test.luau` | 1 | Runtime plays existing ambient contexts on ambush spawn (`taunt`), interrogation press (`taunt`), spare/recruit (`thanks`), tracked assault (`insult`) and kindness (`thanks`) with fresh force ids; toggle speech off/on suppresses and resumes calls; logs `speech: ...` |
 | `tests/serialize.test.luau` | 3 | Deterministic RNG; JSON encoder/decoder primitives/objects/arrays; chunked persistence save/load/corruption/missing chunk/empty/too-large |

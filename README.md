@@ -1,7 +1,7 @@
 # enRAGE VI (working title)
 
 > A Nemesis-style living-world mod for GTA VI story mode — a GTA VI remake of the RDR2 **enRAGE** design. Private proof of concept.
-> Status: **Expanded build + ambient NPC voice reuse complete, 31/31 offline tests passing, deployed to VODKA/VISE for in-game manual testing.**
+> Status: **Depth pass + ambient NPC voice reuse complete, 36/36 offline tests passing, deployed to VODKA/VISE for in-game manual testing.**
 
 ## What it is
 
@@ -12,6 +12,7 @@ NPCs the player crosses become remembered individuals: generated name, one of se
 - **Identity + grudges + social propagation + factions/hierarchy/wars + interrogation + telegraphs + recruits + encounters + newspapers/chronicle + daily simulation** in a pure Luau core (`mod/lib/evi_world.luau`).
 - **Camps / holdings**: one faction camp per home district with supplies, treasury, defenders and raid/capture state. Raids loot the camp and faction once per day, anger the faction leader and make the papers; war skirmishes can seize a camp for the attacking faction.
 - **Disguise, X-ray and routines**: world mask flag hides deeds unless a witness saw your face; Assault/Killing adds deterministic wounds (part, kind, severity) shown on name cards and in the X-ray panel; every record has deterministic morning/afternoon/night routines surfaced by Locate.
+- **Minds, agendas, funerals, wars and squads**: per-record `need`/`stress`/`goal` (stress moves with deeds, `need` interrogation question, name-card line); faction agendas (`expand`/`money`/`revenge`/`hold`) shape economy, strike chance and capture chance; funerals/processions scheduled for the next day after every death; explicit war declarations + territory counts; ambush squads scale with hate (Vengeful +1 ally, Murderous +2) and are spawned, voiced and cleaned up by the runtime.
 - **Runtime for GTA VI 1.0.2.1 on VODKA + VISE**: tracks nearest ped, adopts ambient peds on damage, applies Assault/Killing deeds, spawns ambush nemeses with VISE `npc_director` and orders `TASK_COMBAT_PED`, resolves killed/survived/escaped/player-died/aborted outcomes, gates encounters during story missions, detects day rollover from the game clock and persists the world per story save using chunked VISE save blobs (`EVIW1` codec, <= 15 chunks + manifest) with `vise.storage` fallback.
 - **Native interaction prompts (`prompt_helpers`)**: on the active nemesis, `INTERROGATE <NAME>` cycles leader/supplies/plans/grudge questions; when the nemesis is weakened the prompt becomes `SPARE & RECRUIT <NAME>` and turns the fight into a recruit.
 - **In-world name tags (`debug_draw`)**: floating `Name - Tier` labels over the active nemesis and tracked adopted records, toggleable from the menu.
@@ -29,6 +30,7 @@ enrage-vi/
     architecture.md            implemented architecture and data model
     manual-test-checklist.md   in-game VODKA/VISE test steps
     voice-acting.md            existing NPC voice reuse findings + local voice generation scope
+    gap-analysis.md            subsystem-by-subsystem comparison vs RDR2 enRAGE and remaining gaps
     test-report.md             offline test + validation evidence
     adr/                       ADR-0001 stack, ADR-0002 record-first identity
   mod/
@@ -43,7 +45,7 @@ enrage-vi/
       evi_runtime.luau         VISE/VODKA/GTA VI adapter and hooks
       evi_speech.luau          ambient speech contexts + 0x48-byte request builder
       evi_json.luau            small JSON helper (tests/tools)
-    tests/                     15 test files, 31 tests (VISE Mod Test Kit)
+    tests/                     18 test files, 36 tests (VISE Mod Test Kit)
   scripts/
     run-tests.ps1              run offline tests with the VISE Developer SDK
     package.ps1                stage + zip dist/enrage-vi-poc.zip
@@ -65,7 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseS
 & "<sdk>\bin\vise-mod-test.exe" mod --lib "<sdk>\scripts\lib" --natives "<sdk>\profiles\natives.1.0.2.1.json" --plugin "<sdk>\bin\vise-luau.asi"
 ```
 
-Result: **31 passed, 0 failed (15 files)**. Static validation: `0 errors, 0 warnings`. Details in [docs/test-report.md](docs/test-report.md).
+Result: **36 passed, 0 failed (18 files)**. Static validation: `0 errors, 0 warnings`. Details in [docs/test-report.md](docs/test-report.md) and gap status in [docs/gap-analysis.md](docs/gap-analysis.md).
 
 ## Package / install
 
@@ -80,6 +82,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
 - [docs/architecture.md](docs/architecture.md) — module map, domain model, encounter state machine, persistence, runtime hooks
 - [docs/manual-test-checklist.md](docs/manual-test-checklist.md) — step-by-step in-game verification on VODKA + VISE
 - [docs/voice-acting.md](docs/voice-acting.md) — what NPC voice acting exists, how enRAGE VI reuses it, gaps and the scoped local voice-generation pipeline
+- [docs/gap-analysis.md](docs/gap-analysis.md) — current gap against full RDR2 enRAGE by subsystem, what was closed in the depth pass, and what can still be worked now
 - [docs/test-report.md](docs/test-report.md) — offline test and static validation evidence
 - [TODO.md](TODO.md) — completed POC work and next slices
 - [PROJECT.md](PROJECT.md) — repository facts for agents

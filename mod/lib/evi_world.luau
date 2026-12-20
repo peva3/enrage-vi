@@ -271,6 +271,9 @@ local function new_record(world: any, rng: any, opts: any?): any
         faith = o.faith or Rng.pick(rng, Data.FAITHS) or "none",
         family = o.family or string.format(string.gsub(family_template, "%%s", family_district.name)),
         backstory = o.backstory or make_backstory(rng, district_id),
+        need = o.need or Rng.pick(rng, Data.NEEDS) or "money",
+        stress = o.stress or Rng.int(rng, 10, 40),
+        goal = o.goal or Rng.pick(rng, Data.GOALS) or "climb the ranks",
         faction_id = faction.id,
         rank = rank,
         hate = o.hate or 0,
@@ -357,6 +360,7 @@ function World.new(opts: any?): any
         masked = false,
         camps = {},
         camp_order = {},
+        funerals = {},
         stats = {
             records_created = 0,
             deeds_applied = 0,
@@ -380,11 +384,23 @@ function World.new(opts: any?): any
             supplies = 20,
             treasury = 100,
             relations = rels,
+            agenda = Data.AGENDAS[#world.faction_order % #Data.AGENDAS + 1],
         }
         world.faction_order[#world.faction_order + 1] = fdef.id
     end
     for _, pair in ipairs(Data.INITIAL_FACTION_RELATIONS) do
         World.set_faction_relation(world, pair[1], pair[2], pair[3])
+    end
+    for i = 1, #world.faction_order do
+        for j = i + 1, #world.faction_order do
+            local a = world.faction_order[i]
+            local b = world.faction_order[j]
+            if World.faction_at_war(world, a, b) then
+                local text = string.format("The %s and the %s are at war.", Data.faction(a).name, Data.faction(b).name)
+                World.add_chronicle(world, "war", text, day)
+                World.add_news(world, Data.faction(a).home, string.format("%s at war with %s", Data.faction(a).name, Data.faction(b).name), text, day)
+            end
+        end
     end
 
     local rng = Rng.new(world.rng_state)
@@ -780,6 +796,11 @@ local function apply_hate_only(world: any, deed: any): any?
     if def.hate < 0 then
         world.stats.kindesses += 1
     end
+    if amount > 0 then
+        rec.stress = clamp((rec.stress or 0) + math.min(20, math.max(1, math.floor(amount * 0.5))), 0, Data.MAX_STRESS)
+    elseif amount < 0 then
+        rec.stress = clamp((rec.stress or 0) - 5, 0, Data.MAX_STRESS)
+    end
     if (deed.kind == "assault" or deed.kind == "killing") and def.hate > 0 then
         World.add_wound(world, rec.id, deed.kind, day)
     end
@@ -926,6 +947,25 @@ function World.kill_record(world: any, id: string, cause: string, day: number?):
     World.add_chronicle(world, "death", string.format("%s was killed in %s, %s.", rec.name, district.name, cause_text), d, id)
     World.add_news(world, rec.district_id, string.format("%s killed in %s", rec.name, district.name), string.format("%s, a %s %s, was found dead %s. The %s has not commented.", rec.name, rec.temper, rec.trade, cause_text, Data.faction(faction_id).name), d)
 
+    -- Schedule a funeral procession for the next day.
+    local funerals = world.funerals
+    if funerals == nil then
+        funerals = {}
+        world.funerals = funerals
+    end
+    funerals[#funerals + 1] = {
+        id = "f_" .. id .. "_" .. tostring(d),
+        record_id = id,
+        record_name = rec.name,
+        district_id = rec.district_id,
+        faction_id = faction_id,
+        day = d + 1,
+        done = false,
+    }
+    while #funerals > Data.MAX_FUNERALS do
+        table.remove(funerals, 1)
+    end
+
     -- Social propagation: kin and friends inherit part of the grudge.
     local rels = copy_list(rec.relations)
     local inherited_events: { any } = {}
@@ -1003,6 +1043,8 @@ function World.interrogate(world: any, target_id: string, question_id: string, d
         else
             text = string.format("You %s and now I carry a %s grudge. Hate: %d.", Data.deed(last.kind).label:lower(), Data.tier_name(Data.tier_for_hate(rec.hate)):lower(), rec.hate)
         end
+    elseif question_id == "need" then
+        text = string.format("I need %s. My goal: %s. Stress: %d out of %d.", rec.need or "money", rec.goal or "climb the ranks", rec.stress or 0, Data.MAX_STRESS)
     else
         return nil, "unknown_question"
     end
@@ -1143,12 +1185,31 @@ function World.begin_encounter(world: any, record_id: string, day: number?): any
         return nil
     end
     local d = day or world.day
+    -- Squad: higher hate tiers bring allies from the same faction (Vengeful 1, Murderous 2).
+    local max_allies = Data.SQUAD_ALLY_BY_TIER[Data.tier_for_hate(rec.hate)] or 0
+    local ally_ids: { string } = {}
+    if max_allies > 0 then
+        local candidates: { string } = {}
+        for _, mid in ipairs(World.faction_member_ids(world, rec.faction_id)) do
+            local m = world.records[mid]
+            if m ~= nil and m.status == "alive" and mid ~= rec.id then
+                candidates[#candidates + 1] = mid
+            end
+        end
+        -- faction_member_ids lists Leader..Soldier; take Soldiers/Captains first.
+        for idx = #candidates, 1, -1 do
+            if #ally_ids < max_allies then
+                ally_ids[#ally_ids + 1] = candidates[idx]
+            end
+        end
+    end
     world.active_encounter = {
         record_id = record_id,
         started_day = d,
         state = "approaching",
         record_name = rec.name,
         district_id = rec.district_id,
+        ally_ids = ally_ids,
     }
     world.stats.encounters_started += 1
     World.add_chronicle(world, "encounter", string.format("%s is coming for you in %s.", rec.name, Data.district(rec.district_id).name), d, record_id)
@@ -1205,6 +1266,32 @@ function World.resolve_encounter(world: any, outcome: string, day: number?): any
         return nil
     end
     return event
+end
+
+function World.declare_war(world: any, a_id: string, b_id: string, day: number?): any?
+    if a_id == b_id or world.factions[a_id] == nil or world.factions[b_id] == nil then
+        return nil
+    end
+    local d = day or world.day
+    World.set_faction_relation(world, a_id, b_id, -75)
+    local a_name = Data.faction(a_id).name
+    local b_name = Data.faction(b_id).name
+    local text = string.format("The %s declared war on the %s.", a_name, b_name)
+    World.add_chronicle(world, "war", text, d)
+    World.add_news(world, Data.faction(a_id).home, string.format("%s declares war on %s", a_name, b_name), text, d)
+    World.add_news(world, Data.faction(b_id).home, string.format("%s declares war on %s", a_name, b_name), text, d)
+    return { type = "war_declared", a_faction_id = a_id, b_faction_id = b_id, day = d, text = text }
+end
+
+function World.faction_territory(world: any, faction_id: string): number
+    local n = 0
+    for _, camp_id in ipairs(world.camp_order or {}) do
+        local camp = world.camps[camp_id]
+        if camp ~= nil and camp.faction_id == faction_id then
+            n += 1
+        end
+    end
+    return n
 end
 
 function World.cancel_encounter(world: any): string?
@@ -1295,12 +1382,27 @@ function World.advance_day(world: any, target_day: number?): { any }
         local f = world.factions[fid]
         f.supplies = clamp(f.supplies + Rng.int(rng, 1, 4), 0, 250)
         f.treasury = clamp(f.treasury + Rng.int(rng, 10, 35), 0, 5000)
+        -- Agenda shapes daily growth.
+        if f.agenda == "money" then
+            f.treasury = clamp(f.treasury + Rng.int(rng, 20, 50), 0, 5000)
+            f.supplies = clamp(f.supplies + Rng.int(rng, 1, 3), 0, 250)
+        elseif f.agenda == "hold" then
+            f.supplies = clamp(f.supplies + Rng.int(rng, 2, 5), 0, 250)
+        elseif f.agenda == "expand" or f.agenda == "revenge" then
+            f.supplies = clamp(f.supplies + Rng.int(rng, 1, 3), 0, 250)
+        end
         for j = i + 1, #world.faction_order do
             local oid = world.faction_order[j]
             local other = world.factions[oid]
             local rel = f.relations[oid] or 0
             if rel <= -60 then
-                if Rng.chance(rng, 0.45) then
+                local strike_chance = 0.45
+                if f.agenda == "revenge" or other.agenda == "revenge" then
+                    strike_chance = 0.55
+                elseif f.agenda == "hold" and other.agenda == "hold" then
+                    strike_chance = 0.30
+                end
+                if Rng.chance(rng, strike_chance) then
                     local aggressor_id = if Rng.chance(rng, 0.5) then fid else oid
                     local defender_id = if aggressor_id == fid then oid else fid
                     local defender = world.factions[defender_id]
@@ -1323,17 +1425,25 @@ function World.advance_day(world: any, target_day: number?): { any }
                         World.add_news(world, victim_district, string.format("Gang war claims %s", victim_name), string.format("A skirmish between the %s and the %s left %s dead in %s.", Data.faction(aggressor_id).name, Data.faction(defender_id).name, victim_name, Data.district(victim_district).name), day)
                         events[#events + 1] = { type = "war_skirmish", aggressor = aggressor_id, defender = defender_id, record_id = victim_id, record_name = victim_name, death = death }
                         local defender_camp = World.camp_for_faction(world, defender_id)
-                        if defender_camp ~= nil and Rng.chance(rng, 0.25) then
-                            local captured = World.capture_camp(world, defender_camp.id, aggressor_id, day)
-                            if captured ~= nil then
-                                events[#events + 1] = captured
+                        if defender_camp ~= nil then
+                            local capture_chance = 0.15
+                            if world.factions[aggressor_id].agenda == "expand" then
+                                capture_chance = 0.45
+                            elseif world.factions[aggressor_id].agenda == "revenge" then
+                                capture_chance = 0.25
+                            end
+                            if Rng.chance(rng, capture_chance) then
+                                local captured = World.capture_camp(world, defender_camp.id, aggressor_id, day)
+                                if captured ~= nil then
+                                    events[#events + 1] = captured
+                                end
                             end
                         end
                     end
                 else
                     World.set_faction_relation(world, fid, oid, math.min(0, rel + 1))
                 end
-            elseif rel < 0 and Rng.chance(rng, 0.25) then
+            elseif rel < 0 and f.agenda ~= "hold" and other.agenda ~= "hold" and Rng.chance(rng, 0.25) then
                 World.set_faction_relation(world, fid, oid, rel + 1)
             elseif rel > 0 and Rng.chance(rng, 0.25) then
                 World.set_faction_relation(world, fid, oid, rel - 1)
@@ -1346,10 +1456,32 @@ function World.advance_day(world: any, target_day: number?): { any }
         if camp ~= nil then
             camp.supplies = clamp(camp.supplies + Rng.int(rng, 0, 2), 0, 150)
             camp.treasury = clamp(camp.treasury + Rng.int(rng, 5, 20), 0, 3000)
+            local owner = world.factions[camp.faction_id]
+            if owner ~= nil and owner.agenda == "hold" then
+                camp.supplies = clamp(camp.supplies + 1, 0, 150)
+            end
         end
     end
 
-    -- 3. Publish today's papers.
+    -- 3. Funerals and processions for the dead.
+    for _, funeral in ipairs(world.funerals or {}) do
+        if not funeral.done and day >= (funeral.day or 0) then
+            funeral.done = true
+            local dname = Data.district(funeral.district_id).name
+            local fname = Data.faction(funeral.faction_id).name
+            World.add_chronicle(world, "funeral", string.format("A funeral procession for %s filled the streets of %s.", funeral.record_name, dname), day, funeral.record_id)
+            World.add_news(world, funeral.district_id, string.format("Procession honors %s", funeral.record_name), string.format("Mourners from the %s followed the casket of %s through %s today.", fname, funeral.record_name, dname), day)
+            events[#events + 1] = {
+                type = "funeral",
+                record_id = funeral.record_id,
+                record_name = funeral.record_name,
+                district_id = funeral.district_id,
+                day = day,
+            }
+        end
+    end
+
+    -- 4. Publish today's papers.
     World.publish_newspapers(world, day, rng)
     world.rng_state = rng.state
     events[#events + 1] = { type = "day_advanced", day = day }

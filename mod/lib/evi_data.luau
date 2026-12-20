@@ -284,7 +284,41 @@ Data.INTERROGATION_QUESTIONS = {
     { id = "supplies", text = "Where do you keep your supplies?" },
     { id = "plans", text = "Who are you going after next?" },
     { id = "grudge", text = "Why do you hate me?" },
+    { id = "need", text = "What do you want?" },
 }
+
+-- Per-person drives (enRAGE Minds: needs, stress, goals).
+Data.NEEDS = {
+    "money",
+    "respect",
+    "revenge",
+    "a way out",
+    "safety for the family",
+    "a steady score",
+    "the boss's chair",
+    "one good night's sleep",
+}
+Data.GOALS = {
+    "climb the ranks",
+    "get out of the life",
+    "settle an old score",
+    "make enough to leave",
+    "earn the crew's respect",
+    "protect the family",
+    "own a piece of the district",
+    "outlive everyone who wronged him",
+}
+Data.MAX_STRESS = 100
+
+-- Faction agendas drive daily economy/war behaviour (enRAGE Agenda/WorldSim).
+Data.AGENDAS = {
+    "expand",   -- pushes camp captures and skirmishes
+    "money",    -- grows treasury and supplies
+    "revenge",  -- keeps wars hot and strikes more often
+    "hold",     -- digs in: grows camp stores and avoids drift
+}
+Data.MAX_FUNERALS = 30
+Data.SQUAD_ALLY_BY_TIER = { calm = 0, resentful = 0, vengeful = 1, murderous = 2 }
 
 -- Camp names per faction home district (holdings / raids / war captures).
 Data.CAMP_NAMES = {

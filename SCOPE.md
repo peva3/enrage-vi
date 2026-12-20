@@ -22,14 +22,14 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | enRAGE pillar | POC implementation |
 | --- | --- |
 | Identity | Generated name, 7 tempers (Hothead, Proud, Cold, Coward, Greedy, Loyal, Drifter), 2 traits of 16, quirk, trade, faith, family, 2 dated backstory beats, faction, rank, district, model |
-| Grudges | Deeds: insult, assault, robbery, vehicle theft, threaten, killing, kin killed, kindness, peace offer, payoff; temper multipliers; three revenge tiers; 0..100 clamp; cooling; witness gate |
+| Grudges | Deeds: insult, assault, robbery, vehicle theft, threaten, killing, kin killed, kindness, peace offer, payoff; temper multipliers; three revenge tiers; 0..100 clamp; cooling; witness gate; per-record `need`/`stress`/`goal` (stress moves with deeds, `need` interrogation question, name-card line) |
 | Survival & scars | Survived outcome keeps record alive, adds a scar, raises hate; escaped / player died variants; killed marks dead and runs obituary/unrest |
 | Social propagation | Kin / friend / rival relations seeded and created on ambient adoption; death gives kin/friends a scaled `kin_killed` grudge, chronicle entry and news |
-| Factions & hierarchy | 8 authored Vice City / Leonida factions, Leader/Underboss/Captain/Soldier rosters, death -> promotion/backfill succession, supplies/treasury growth, relations matrix, wars for relations <= -60 with skirmish deaths |
+| Factions & hierarchy | 8 authored factions, Leader/Underboss/Captain/Soldier rosters, death -> promotion/backfill succession, supplies/treasury growth, relations matrix, wars for relations <= -60 with skirmish deaths; agendas (`expand`/`money`/`revenge`/`hold`) shape economy/strike/capture/camp growth; explicit `declare_war`; initial wars declared; territory counts; funerals/processions next day for every death |
 | Interrogation | Questions: leader, supplies, plans, grudge -> answers text + chronicle |
 | Telegraphs | peace (hate cap + 3-day truce), threaten (hate up, truce cleared), payoff (hate down, paid_off + truce) |
 | Recruits | Recruit turns an alive nemesis: removed from faction/encounters, added to `recruits`; release restores a low-hate alive record |
-| Encounters | Eligibility by district, hate >= Resentful, truce, cooldown, mission gate, one active; select highest score; begin/resolve with killed/survived/escaped/player_died/aborted; runtime spawns with VISE `npc_director`, orders `TASK_COMBAT_PED`, monitors death/escape/mission/timeout |
+| Encounters | Eligibility by district, hate >= Resentful, truce, cooldown, mission gate, one active; select highest score; begin/resolve with killed/survived/escaped/player_died/aborted; squads by tier (Vengeful 1 faction ally, Murderous 2) spawned/tracked/voiced/cleaned up; runtime spawns with VISE `npc_director`, orders `TASK_COMBAT_PED`, monitors death/escape/mission/timeout |
 | Native prompts & spare/recruit | `prompt_helpers` world prompt on the active nemesis: `INTERROGATE <name>` cycles the four questions each press; at low health it becomes `SPARE & RECRUIT <name>` and turns the encounter into a recruit |
 | In-world name tags | `debug_draw` floating labels over the active nemesis and tracked adopted records (name + hate tier), toggle from menu |
 | Recruit companions | Spawned from `recruits` via `npc_director`; joined to the player's ped group (`PED::GET_PED_GROUP_INDEX`, `SET_PED_AS_GROUP_MEMBER`, config flag 222, shared relationship group) so they follow/fight as group members; companion-down detection; dismiss and cleanup |
@@ -100,7 +100,7 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | A4 | Escalation across tiers and kindness lowering | Implemented + offline-tested |
 | A5 | Ambush encounter spawns outside mission; cleanup | Runtime flow tested with fake spawn hooks; actual `npc_director` spawn + `TASK_COMBAT_PED` + prompts/companions pending in-game manual test |
 | A6 | Outcomes update record/scar/death propagation | Implemented + offline-tested |
-| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip, camps, mask, wounds, routines, prompts, companions, ambient voice request/mapping | **Pass: 31/31 across 15 files**, see `docs/test-report.md` |
+| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip, camps, mask, wounds, routines, prompts, companions, ambient voice request/mapping, minds/agendas/funerals/wars/territory/squads | **Pass: 36/36 across 18 files**, see `docs/test-report.md`; gap status in `docs/gap-analysis.md` |
 | A8 | Written manual demo checklist | `docs/manual-test-checklist.md` written; manual run pending |
 
 ## Next step

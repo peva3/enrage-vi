@@ -108,7 +108,7 @@ function Codec.encode(world: any): string
         local r2 = join(r[2] or {}, ",")
         local r3 = join(r[3] or {}, ",")
         local r4 = join(r[4] or {}, ",")
-        add("FAC", f.id, f.name or "", f.home or "", f.supplies or 0, f.treasury or 0, r1, r2, r3, r4)
+        add("FAC", f.id, f.name or "", f.home or "", f.supplies or 0, f.treasury or 0, r1, r2, r3, r4, f.agenda or "expand")
     end
     for i = 1, #faction_order do
         local a = faction_order[i]
@@ -127,6 +127,9 @@ function Codec.encode(world: any): string
         if c ~= nil then
             add("CAMP", c.id or camp_id, c.name or "", c.faction_id or "", c.district_id or "", c.supplies or 0, c.treasury or 0, c.defenders or 0, bool_num(c.discovered), c.last_raid_day or 0)
         end
+    end
+    for _, f in ipairs(world.funerals or {}) do
+        add("FUNERAL", f.id or "", f.record_id or "", f.record_name or "", f.district_id or "", f.faction_id or "", f.day or 0, bool_num(f.done))
     end
 
     for _, id in ipairs(world.record_order or {}) do
@@ -167,7 +170,10 @@ function Codec.encode(world: any): string
                 r.death_day or 0,
                 r.death_cause or "",
                 r.promoted_day or 0,
-                bool_num(r.interrogated)
+                bool_num(r.interrogated),
+                r.need or "money",
+                r.stress or 0,
+                r.goal or "climb the ranks"
             )
             for _, d in ipairs(deeds) do
                 add("DEED", r.id, d.kind or "", d.day or 0, d.delta or 0, d.note or "")
@@ -210,7 +216,7 @@ function Codec.encode(world: any): string
     end
     local active = world.active_encounter
     if active ~= nil then
-        add("ACTIVE", active.record_id or "", active.started_day or 0, active.state or "", active.record_name or "", active.district_id or "")
+        add("ACTIVE", active.record_id or "", active.started_day or 0, active.state or "", active.record_name or "", active.district_id or "", join(active.ally_ids or {}, ","))
     end
     return lines_join(lines)
 end
@@ -246,6 +252,7 @@ function Codec.decode(text: string): (any?, string?)
         masked = false,
         camps = {},
         camp_order = {},
+        funerals = {},
         stats = {},
     }
     for _, key in ipairs(Codec.STAT_KEYS) do
@@ -278,6 +285,16 @@ function Codec.decode(text: string): (any?, string?)
                 }
                 world.camps[camp.id] = camp
                 world.camp_order[#world.camp_order + 1] = camp.id
+            elseif tag == "FUNERAL" then
+                world.funerals[#world.funerals + 1] = {
+                    id = unescape(p[2] or ""),
+                    record_id = unescape(p[3] or ""),
+                    record_name = unescape(p[4] or ""),
+                    district_id = unescape(p[5] or ""),
+                    faction_id = unescape(p[6] or ""),
+                    day = num(p[7]),
+                    done = p[8] == "1",
+                }
             elseif tag == "FAC" then
                 local faction: any = {
                     id = unescape(p[2] or ""),
@@ -287,6 +304,7 @@ function Codec.decode(text: string): (any?, string?)
                     treasury = num(p[6]),
                     roster = { [1] = {}, [2] = {}, [3] = {}, [4] = {} },
                     relations = {},
+                    agenda = unescape(p[11] or "expand"),
                 }
                 for rank = 1, 4 do
                     local field = p[6 + rank] or ""
@@ -336,6 +354,9 @@ function Codec.decode(text: string): (any?, string?)
                     death_cause = unescape(p[28] or ""),
                     promoted_day = num(p[29]),
                     interrogated = p[30] == "1",
+                    need = unescape(p[31] or "money"),
+                    stress = num(p[32]),
+                    goal = unescape(p[33] or "climb the ranks"),
                     deeds = {},
                     relations = {},
                     wounds = {},
@@ -413,12 +434,21 @@ function Codec.decode(text: string): (any?, string?)
             elseif tag == "ACTIVE" then
                 local rid = unescape(p[2] or "")
                 if rid ~= "" then
+                    local ally_ids: { string } = {}
+                    local ally_field = p[7] or ""
+                    if ally_field ~= "" then
+                        local ids = split(ally_field, ",")
+                        for k = 1, #ids do
+                            ally_ids[k] = ids[k]
+                        end
+                    end
                     world.active_encounter = {
                         record_id = rid,
                         started_day = num(p[3]),
                         state = unescape(p[4] or ""),
                         record_name = unescape(p[5] or ""),
                         district_id = unescape(p[6] or ""),
+                        ally_ids = ally_ids,
                     }
                 end
             end
