@@ -26,7 +26,7 @@
 
 | # | Action | Expected |
 | --- | --- | --- |
-| M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Speech: on | Recruits: 0 | Companions: 0 | Hideouts found: 0/8`, top nemeses list, latest chronicle, footer hint |
+| M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Speech: on | Recruits: 0 | Companions: 0 | Hideouts found: 0/8`, top nemeses list, latest chronicle. No persistent footer hint is drawn at the bottom-left of the game. |
 | M2 | Press **F8** again | Debug panel hides |
 | M3 | **F4 -> Extensions & Custom Menus -> enRAGE VI** | Page with 23 actions: Simulate assault/killing/kindness, Trigger ambush now, Advance world day, Interrogate, Send peace/threatening message, Recruit, Call a recruit, Dismiss companions, Hit local gang hideout, Toggle mask, Print/Show trauma/X-ray wounds, Locate top nemesis, Show crew hierarchy panel, Print chronicle/local news/factions, Toggle in-world name tags, Toggle NPC voice reuse, Toggle debug overlay, Reset world |
 | M4 | Check `vise.log` | `[evi] new world created: day 1, 32 records`, `[evi] phone bridge: attached`, `district: ...`, no `Luau ... failed` from `enrage_vi.luau` or `phone_kit_runtime.luau` |
@@ -35,7 +35,7 @@
 
 Open the phone in game with **D-pad Up**. The GRUDGE tile is added to the iFruit home grid alongside the stock apps (original round pink-eye icon, label `GRUDGE` in the bottom pill when focused). Press **A / Cross** to open it. The app renders on the actual handset screen via phone-kit.
 
-**Controls inside GRUDGE:** D-pad or arrow keys move focus; **A / Cross / Enter** selects; **B / Circle / Backspace** goes back or closes the app (hold Back/Circle for ~1.2 s to force-close if a screen ever appears stuck). **Mouse clicking is not used** — the stock iFruit is a focus/D-pad UI and phone-kit does not forward mouse clicks. Phone-kit logs `[phone-kit] input <button>` in `vise.log` when a patched game-control press is seen. If no input reaches the app, check `vise.log` for `[evi] phone bridge: attached`, `[phone-kit] 0.3.0 loaded`, and `input` lines.
+**Controls inside GRUDGE:** **PS5 D-pad** (or arrow keys) moves focus; **Cross / A / Enter** selects; **Circle / B / Backspace** goes back or closes the app (hold Circle/B for ~1.2 s to force-close if a screen ever appears stuck). **Mouse clicking is not used** — the stock iFruit is a focus/D-pad UI and phone-kit does not forward mouse clicks. On opening, phone-kit logs `[phone-kit] input mode: game-controls` (or `vise-pad` if VISE sees the pad) and logs `[phone-kit] input <button>` in `vise.log` for each recognized controller press. If controller input does not reach the app, check `vise.log` for `[evi] phone bridge: attached`, `[phone-kit] 0.3.0 loaded`, the `input mode:` line, and any `input` lines while pressing D-pad/Cross/Circle. The game no longer draws the bottom-left `enRAGE VI | F8 debug panel ...` hint; F8 still toggles the debug panel.
 
 | # | Action | Expected |
 | --- | --- | --- |

@@ -133,9 +133,6 @@ local function draw_overlay()
             label(x + 14, y + 32 + (i - 1) * 18, line, r, g, b, 0.96)
         end
     end
-
-    -- Footer hint.
-    label(24, vh - 30, "enRAGE VI  |  F8 debug panel  |  F4 VISE Menu > Extensions & Custom Menus", 0.78, 0.82, 0.90, 0.55)
 end
 
 vise.on_tick(function(dt: number)
