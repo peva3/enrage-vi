@@ -30,13 +30,6 @@ end
 local Runtime = {}
 Runtime.__index = Runtime
 
-local function safe_call(fn: any, ...: any): (boolean, any, any)
-    if type(fn) ~= "function" then
-        return false, nil, "not_a_function"
-    end
-    return pcall(fn, ...)
-end
-
 local function dist2d(ax: number, ay: number, bx: number, by: number): number
     local dx = ax - bx
     local dy = ay - by
@@ -370,6 +363,21 @@ local function make_default_hooks(self: any): any
             local ok, result = native_call("AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE", "h,buf->b", ped, req)
             return ok and (result == true or result == 1)
         end,
+        -- VISE increments the story-save blob generation whenever the player
+        -- loads a story save. Polling it lets the runtime switch to that
+        -- save's own world instead of writing the old world with a stale
+        -- generation (which VISE correctly refuses).
+        save_generation = function(): number?
+            local v = (vise :: any)
+            if type(v) ~= "table" or type(v.gameui) ~= "table" or type(v.gameui.save_get) ~= "function" then
+                return nil
+            end
+            local ok, gen = pcall(v.gameui.save_get, Persist.BASE_NAME)
+            if ok and type(gen) == "number" then
+                return gen
+            end
+            return nil
+        end,
     }
 end
 
@@ -409,6 +417,7 @@ function Runtime.new(opts: any?): any
         last_pos_time = 0.0,
         save_readonly = false,
         load_problem = nil,
+        save_blob_error = nil,
         poll_accum = 0.0,
         poll_interval = o.poll_interval or 0.5,
         save_interval = o.save_interval or 2.0,
@@ -506,7 +515,7 @@ function Runtime:init()
         return
     end
     local bridge = MenuBridge.new()
-    local page = bridge:add_menu("enrage_vi", "enRAGE VI", "Nemesis living-world proof of concept controls.")
+    local page = bridge:add_menu("enrage_vi", "enRAGE VI", "Nemesis living-world alpha controls.")
     if page ~= nil then
         page:add_action("simulate_assault", "Simulate assault on nearest ped", "Adopt the nearest ped and apply an Assault deed.", function()
             self:queue_action("simulate_assault")
@@ -601,12 +610,22 @@ function Runtime:_gameui_api(): any?
     local self_ref = self
     return {
         get = function(name: string): string?
-            local ok, gen, payload = pcall(v.gameui.save_get, name)
+            local ok, gen, payload, flag = pcall(v.gameui.save_get, name)
             if not ok or type(gen) ~= "number" then
+                self_ref.save_blob_error = "unavailable"
                 return nil
             end
             if self_ref.save_gen == nil then
                 self_ref.save_gen = gen
+            elseif gen ~= self_ref.save_gen then
+                self_ref.save_blob_error = "generation_changed"
+                return nil
+            end
+            -- VISE returns generation, nil, "not_read" when the blob read
+            -- failed; nil in that case does NOT mean the save has no blob.
+            if flag == "not_read" then
+                self_ref.save_blob_error = "not_read"
+                return nil
             end
             if type(payload) == "string" then
                 return payload
@@ -626,12 +645,8 @@ function Runtime:_gameui_api(): any?
                 gen = g
                 self_ref.save_gen = gen
             end
-            local ok, result = pcall(v.gameui.save_set, name, gen, payload)
+            local ok, result, reason = pcall(v.gameui.save_set, name, gen, payload)
             if not ok or result ~= true then
-                local ok2, okb, reason = pcall(v.gameui.save_set, name, gen, payload)
-                if ok2 and okb == true then
-                    return true, nil
-                end
                 return false, tostring(reason or result or "save_set_failed")
             end
             return true, nil
@@ -642,9 +657,11 @@ end
 function Runtime:_default_load_text(): string?
     local api = self:_gameui_api()
     if api ~= nil then
+        self.save_blob_error = nil
         local ok, text, err = pcall(Persist.load, api)
         if ok and type(text) == "string" then
             self.save_backend = "gameui"
+            self.load_problem = nil
             self:log(string.format("loaded story-save blob (%d bytes)", #text))
             return text
         end
@@ -654,6 +671,12 @@ function Runtime:_default_load_text(): string?
         if not ok then
             self.load_problem = "read_error: " .. tostring(text)
             self:log("story-save blob read failed: " .. tostring(text))
+        elseif self.save_blob_error == "not_read" then
+            self.load_problem = "not_read"
+            self:log("story-save blob read failed: not_read (the save was not read)")
+        elseif self.save_blob_error == "generation_changed" then
+            self.load_problem = "generation_changed"
+            self:log("story-save blob read interrupted by a story save load")
         elseif err ~= nil and err ~= "empty" then
             self.load_problem = tostring(err)
             self:log("story-save blob read failed: " .. tostring(err))
@@ -708,8 +731,13 @@ function Runtime:_default_save_text(text: string): (boolean, string?)
             if ok and saved then
                 return true, nil
             end
-            self:log("story-save blob write failed: " .. tostring(err or saved))
+            local reason = tostring(err or saved or "write_failed")
+            self:log("story-save blob write failed: " .. reason)
+            -- Do not silently mirror to vise.storage here: the next load
+            -- prefers the gameui blob and would read the stale save instead.
+            return false, "gameui_save_failed: " .. reason
         end
+        return false, "gameui_unavailable"
     end
     local v = (vise :: any)
     if type(v) == "table" and type(v.storage) == "table" and type(v.storage.set) == "function" then
@@ -719,6 +747,48 @@ function Runtime:_default_save_text(text: string): (boolean, string?)
         end
     end
     return false, "no_persistence_backend"
+end
+
+-- VISE increments the story-save blob generation whenever the player loads a
+-- save. Reload the world for that save instead of keeping the old one and
+-- failing writes with a stale generation. Returns true when a reload happened.
+function Runtime:_refresh_save_generation(): boolean
+    if type(self.hooks.save_generation) ~= "function" then
+        return false
+    end
+    local ok, gen = pcall(self.hooks.save_generation)
+    if not ok or type(gen) ~= "number" then
+        return false
+    end
+    if self.save_gen == nil then
+        self.save_gen = gen
+        return false
+    end
+    if gen == self.save_gen then
+        return false
+    end
+    self:log(string.format("story save changed (generation %s -> %d): reloading world", tostring(self.save_gen), gen))
+    self:_start_settle("story save load", math.max(self.settle_seconds, 3.0))
+    self:_enter_safety_pause()
+    self.loaded = false
+    self.world = nil
+    self.dirty = false
+    self.save_readonly = false
+    self.save_disabled = false
+    self.load_problem = nil
+    self.save_blob_error = nil
+    self.save_gen = nil
+    self.save_backend = nil
+    self.tracked = nil
+    self.story_scene = nil
+    self.story_scene_recent = nil
+    self.panel = nil
+    self.name_card = nil
+    self.last_pos = nil
+    self.last_encounter_attempt = -100.0
+    self.pending_actions = {}
+    self:_load_now()
+    return true
 end
 
 function Runtime:_load_now()
@@ -775,6 +845,9 @@ end
 function Runtime:flush_save(): (boolean, string?)
     if not self.loaded or self.world == nil then
         return false, "not_loaded"
+    end
+    if self:_refresh_save_generation() then
+        return false, "story_save_reloaded"
     end
     if self.save_disabled then
         return false, "save_disabled"
@@ -889,7 +962,7 @@ function Runtime:_speak(ped: string?, kind: string): boolean
     return false
 end
 
-function Runtime:_top_alive_record(include_recruited: boolean?): any?
+function Runtime:_top_alive_record(): any?
     local best: any = nil
     for _, id in ipairs(self.world.record_order) do
         local r = self.world.records[id]
@@ -1164,6 +1237,11 @@ function Runtime:_ensure_target_record(): any?
     local rec = self:_tracked_record()
     if rec ~= nil and rec.status == "alive" then
         return rec
+    end
+    -- A mask prevents a witnessed deed from sticking; do not create a new
+    -- roster record for a nearby ped only for apply_deed to reject it.
+    if self.world.masked then
+        return self:_top_alive_record()
     end
     local handle = self:_nearest_ped_handle()
     if handle ~= nil then
@@ -2255,9 +2333,12 @@ function Runtime:_poll_ambient(_step: number)
             then false
             else health_drop
     if damaged and not tracked.assault_logged then
-        local rec = self:_tracked_record() or self:_adopt_tracked_ped(tracked.handle)
+        tracked.assault_logged = true
+        local rec = self:_tracked_record()
+        if rec == nil and not self.world.masked then
+            rec = self:_adopt_tracked_ped(tracked.handle)
+        end
         if rec ~= nil then
-            tracked.assault_logged = true
             local ev = World.apply_deed(self.world, { kind = "assault", target_id = rec.id, day = self.world.day, witness = true })
             if ev ~= nil then
                 self.dirty = true
@@ -2265,6 +2346,9 @@ function Runtime:_poll_ambient(_step: number)
                 self:_show_name_card(self.world.records[rec.id])
                 self:log(string.format("game deed assault -> %s: hate %d", rec.name, ev.new_hate or 0))
                 self:_speak(tracked.handle, "assault_victim")
+            elseif self.world.masked then
+                self:_toast("Masked: no witness saw your face.", "warn")
+                self:log("masked: assault deed ignored")
             end
         end
     end
@@ -2273,15 +2357,21 @@ function Runtime:_poll_ambient(_step: number)
     -- that died from another cause. Once the player has already adopted this
     -- ped, a nearby death still counts as the killing deed.
     if died and not tracked.kill_logged and (attributed ~= false or tracked.record_id ~= nil) then
-        local rec = self:_tracked_record() or self:_adopt_tracked_ped(tracked.handle)
+        tracked.kill_logged = true
+        local rec = self:_tracked_record()
+        if rec == nil and not self.world.masked then
+            rec = self:_adopt_tracked_ped(tracked.handle)
+        end
         if rec ~= nil then
-            tracked.kill_logged = true
             local ev = World.apply_deed(self.world, { kind = "killing", target_id = rec.id, day = self.world.day, witness = true })
             if ev ~= nil then
                 self.dirty = true
                 self:_toast(Presenter.toast_for_event(ev, self.world), "danger")
                 self:_show_name_card(self.world.records[rec.id])
                 self:log(string.format("game deed killing -> %s", rec.name))
+            elseif self.world.masked then
+                self:_toast("Masked: no witness saw your face.", "warn")
+                self:log("masked: killing deed ignored")
             end
         end
     end
@@ -2290,6 +2380,7 @@ end
 
 function Runtime:_poll_game(step: number)
     local h = self.hooks
+    self:_refresh_save_generation()
     self:_poll_settle()
     if type(h.mission_active) == "function" then
         local ok, active = pcall(h.mission_active)
@@ -2476,6 +2567,8 @@ end
 function Runtime:cleanup(reason: string?)
     Phone.detach(self)
     if reason == "shutdown" then
+        -- VISE gives no native/gameui context while the game is closing; the
+        -- host owns final teardown, so only detach the phone bridge here.
         return
     end
     self:_cleanup_encounter_actors()

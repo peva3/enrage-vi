@@ -141,6 +141,13 @@ T.test("messages can make peace, threaten or pay off a nemesis", function()
     local bad, err = World.send_message(w, r.id, "bribe", 7)
     T.equal(bad, nil)
     T.equal(err, "unknown_action")
+    -- A mask hides your face on the street but does not stop burner messages.
+    World.set_masked(w, true)
+    r.hate = 50
+    local masked_msg = World.send_message(w, r.id, "threaten", 8)
+    T.truthy(masked_msg ~= nil)
+    T.truthy(r.hate > 50)
+    World.set_masked(w, false)
 end)
 
 T.test("recruiting removes a nemesis from the faction and from encounters", function()

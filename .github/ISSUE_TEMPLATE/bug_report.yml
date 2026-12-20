@@ -12,8 +12,8 @@ body:
     id: version
     attributes:
       label: enRAGE VI version
-      description: Release tag (for example v0.1.0-alpha) or commit SHA.
-      placeholder: v0.1.0-alpha
+      description: Release tag (for example v0.1.0-alpha.1) or commit SHA.
+      placeholder: v0.1.0-alpha.1
     validations:
       required: true
   - type: dropdown

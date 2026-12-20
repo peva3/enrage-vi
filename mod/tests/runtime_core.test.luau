@@ -11,6 +11,7 @@ T.test("runtime tracks nearest ped, adopts on damage, persists and reloads", fun
     local saved = nil
     local health = 100
     local dead = false
+    local generation = 0
     local hooks = {
         load_saved_text = function()
             return saved
@@ -19,6 +20,7 @@ T.test("runtime tracks nearest ped, adopts on damage, persists and reloads", fun
             saved = text
             return true, nil
         end,
+        save_generation = function() return generation end,
         get_player = function()
             return playerAt(1000.0, -1000.0, 12.0) -- Vice Beach
         end,
@@ -73,6 +75,21 @@ T.test("runtime tracks nearest ped, adopts on damage, persists and reloads", fun
     T.equal(rt2.world.records[rec_id].status, "dead")
     T.truthy(rt2.logs[1] ~= nil)
     T.truthy(string.find(table.concat(rt2.logs, "\n"), "loaded world", 1, true) ~= nil)
+
+    -- Loading another story save increments VISE's save-blob generation:
+    -- the runtime must switch to that save's world and settle, not keep the
+    -- old world and write it with a stale generation.
+    local switched = World.new({ seed = 5678, day = 5 })
+    local switched_name = switched.records[switched.record_order[1]].name
+    saved = World.encode(switched)
+    generation = 1
+    rt2:tick(0.5)
+    T.equal(rt2.world.day, 5)
+    T.equal(rt2.world.records[rt2.world.record_order[1]].name, switched_name)
+    T.equal(rt2:_safety_hold(), "settling")
+    local switch_log = table.concat(rt2.logs, "\n")
+    T.truthy(string.find(switch_log, "story save changed", 1, true) ~= nil)
+    T.truthy(string.find(switch_log, "settling (3.0s) after story save load", 1, true) ~= nil)
 end)
 
 T.test("runtime actions add deeds and run interrogation, message, recruit, day tick and reset", function()

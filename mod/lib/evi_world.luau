@@ -846,23 +846,6 @@ function World.apply_deed(world: any, deed: any): any?
     return event
 end
 
-function World.apply_ambient_deed(world: any, opts: any): (any?, any?)
-    local o = opts or {}
-    local rec = if o.record_id ~= nil then world.records[o.record_id] else World.adopt_ambient(world, o)
-    if rec == nil then
-        return nil, nil
-    end
-    local ev = World.apply_deed(world, {
-        kind = o.kind,
-        target_id = rec.id,
-        day = o.day or world.day,
-        scale = o.scale,
-        witness = o.witness,
-        note = o.note,
-    })
-    return rec, ev
-end
-
 local function push_event(events: { any }, ev: any?)
     if ev ~= nil then
         events[#events + 1] = ev
@@ -1072,7 +1055,9 @@ function World.send_message(world: any, target_id: string, action: string, day: 
     end
     local d = day or world.day
     local kind = if action == "peace" then "peace_offer" elseif action == "threaten" then "threaten" else "payoff"
-    local ev = World.apply_deed(world, { kind = kind, target_id = target_id, day = d })
+    -- Burner messages are sent directly to the target; a mask hides your face
+    -- on the street, it does not stop you from texting someone.
+    local ev = World.apply_deed(world, { kind = kind, target_id = target_id, day = d, unmasked = true })
     if ev == nil then
         return nil, "deed_failed"
     end
@@ -1498,35 +1483,6 @@ function World.add_days(world: any, n: number): { any }
         end
     end
     return events
-end
-
-function World.tier_of(record: any): string
-    return Data.tier_for_hate(record.hate)
-end
-
-function World.chronicle_since(world: any, day: number): { any }
-    local out: { any } = {}
-    for _, c in ipairs(world.chronicle) do
-        if c.day >= day then
-            out[#out + 1] = c
-        end
-    end
-    return out
-end
-
-function World.record_summary(record: any, world: any): string
-    local f = Data.faction(record.faction_id)
-    local d = Data.district(record.district_id)
-    return string.format(
-        "%s | %s %s of the %s | %s | hate %d (%s)",
-        record.name,
-        record.temper,
-        Data.rank_name(record.rank),
-        f.name,
-        d.name,
-        record.hate,
-        Data.tier_name(Data.tier_for_hate(record.hate))
-    )
 end
 
 -- ---------------------------------------------------------------------------

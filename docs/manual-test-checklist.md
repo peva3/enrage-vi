@@ -1,8 +1,8 @@
 # Manual In-Game Test Checklist (VODKA + VISE)
 
-> Offline suite: **48/48 tests passing across 23 files**, strict Luau validator + safety validator clean (see `docs/test-report.md` and `docs/safety-guardrails.md`). This checklist covers the live in-game run on VODKA, including the base-game safety checks S1-S9.
+> Offline suite: **48/48 tests passing across 23 files**, strict Luau validator + safety validator clean (see `docs/test-report.md` and `docs/safety-guardrails.md`). This checklist covers the live in-game run on VODKA or a VISE-enabled larp-family runner, including the base-game safety checks S1-S9. For install paths and requirements see [INSTALL.md](../INSTALL.md); the `C:\Games\GTA-VI\Vodka` paths below are the maintainer's test-machine layout.
 
-## Current deployment state (local machine, 2026-12-19)
+## Current deployment state (test machine, 2026-12-19)
 
 - **VISE v0.9.1** installed into `C:\Games\GTA-VI\Vodka`.
 - **phone-kit v0.3.0** installed into `C:\Games\GTA-VI\Vodka` (required for the **GRUDGE** phone app):
@@ -149,4 +149,4 @@ python <vise-src>\scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --
 
 ## Reporting a problem
 
-Collect `C:\Games\GTA-VI\Vodka\vise.log` lines containing `[evi]` or `Luau`, note the F8 summary (day/records/mask/companions/prompt), and describe the last menu action or prompt you used.
+Collect your runner folder's `vise.log` lines containing `[evi]` or `Luau`, note the F8 summary (day/records/mask/companions/prompt), and describe the last menu action or prompt you used. Never attach game files, saves or third-party binaries (see `SUPPORT.md`).

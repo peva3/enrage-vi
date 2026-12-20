@@ -231,14 +231,25 @@ T.test("phone actions update messages, interrogation, hideouts, recruits, toggle
     T.equal(adv.ok, true)
     T.equal(rt.world.day, day_before + 1)
 
-    -- Mask is on from earlier: assault is ignored until it is toggled off.
+    -- Mask is on from earlier: a nearby ped must not be adopted when the
+    -- witnessed deed will be rejected; burner messages still work.
+    rec.hate = 40
+    local _, masked_msg = Phone.handle_call(rt, "grudge.action", { { action = "message", record_id = rec.id, kind = "threaten" } })
+    T.equal(masked_msg.ok, true)
+    T.truthy(rec.hate > 40)
+    rt.hooks.nearest_ped = function() return "ambient_masked_01" end
+    rt.hooks.ped_eligible = function() return true end
+    rt.hooks.ped_model = function() return "amp_m_y_test_01" end
+    local records_before = #w.record_order
     local _, masked_sim = Phone.handle_call(rt, "grudge.action", { { action = "simulate_assault" } })
     T.equal(masked_sim.ok, false)
     T.truthy(string.find(masked_sim.message, "Masked", 1, true) ~= nil)
+    T.equal(#w.record_order, records_before)
     local _, unmask = Phone.handle_call(rt, "grudge.action", { { action = "toggle_mask" } })
     T.equal(unmask.ok, true)
     T.equal(w.masked, false)
     local _, sim = Phone.handle_call(rt, "grudge.action", { { action = "simulate_assault" } })
     T.equal(sim.ok, true)
     T.truthy(string.find(sim.message, "Assault", 1, true) ~= nil or string.find(sim.message, "assault", 1, true) ~= nil)
+    T.equal(#w.record_order, records_before + 1)
 end)

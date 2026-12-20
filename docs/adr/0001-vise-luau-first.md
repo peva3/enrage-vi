@@ -1,6 +1,6 @@
 # ADR-0001: Start on VISE + Luau, keep a C++ VISE escape hatch
 
-- Status: accepted (POC implemented on VISE v0.9.1 + Luau)
+- Status: accepted (implemented on VISE v0.9.1 + Luau; public MIT alpha released 2026-12-19 — the "private POC" wording below is the original decision context)
 - Date: 2026-12-19
 - Deciders: project owner + agent
 

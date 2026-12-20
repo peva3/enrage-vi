@@ -12,7 +12,7 @@ local Presenter = require("evi_presenter")
 local Phone = {}
 
 Phone.APP_ID = "grudge"
-Phone.VERSION = "0.2.0"
+Phone.VERSION = "0.1.0-alpha.1"
 Phone.MAX_INBOX = 64
 
 local function copy_list(src: { any }?): { any }

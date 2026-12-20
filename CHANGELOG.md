@@ -10,7 +10,29 @@ While the project is in `0.x`, minor releases may contain breaking changes.
 
 ### Added
 
-- Nothing yet since the first public alpha.
+- Nothing yet since `0.1.0-alpha.1`.
+
+## [0.1.0-alpha.1] - 2026-12-19
+
+Pre-release hardening pass before wider posting.
+
+### Fixed
+
+- **Burner messages while masked:** peace, threaten and pay-off messages now
+  reach the target when the player is wearing a mask (a mask hides your face on
+  the street, not on a direct message).
+- **Masked deeds no longer pollute the roster:** witnessed damage or a simulated
+  assault while masked no longer adopts a new ambient ped into the world only
+  for the masked deed to be rejected.
+- **Story-save switching:** the runtime now follows VISE's save-blob generation,
+  handles `not_read` and unreadable saves in read-only mode, and reloads a newly
+  loaded story save's own world (with a short settle) instead of keeping the old
+  world and failing writes with a stale generation. A gameui write failure is
+  reported instead of being silently mirrored to `vise.storage`.
+- **Version and copy consistency:** GRUDGE reports `0.1.0-alpha.1`, the F4 menu
+  and entry script no longer say "proof of concept", and docs that implied live
+  controller navigation was confirmed now state it is pending verification.
+- **Dead code removed:** unused runtime/world/presenter helpers were deleted.
 
 ## [0.1.0-alpha] - 2026-12-19
 
@@ -64,5 +86,6 @@ checks) are still being verified.
 - Saves are per-save VISE blobs; back up your save before testing. No game
   files, runtime binaries or saves are distributed in this repository.
 
-[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha...HEAD
+[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.1...HEAD
+[0.1.0-alpha.1]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.1
 [0.1.0-alpha]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha

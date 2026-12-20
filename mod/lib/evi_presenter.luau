@@ -7,11 +7,6 @@ local World = require("evi_world")
 
 local Presenter = {}
 
-function Presenter.record_title(record: any, world: any?): string
-    local faction = Data.faction(record.faction_id)
-    return string.format("%s - %s %s of the %s", record.name, record.temper, Data.rank_name(record.rank), faction.name)
-end
-
 function Presenter.record_lines(record: any, world: any?, hour: number?): { string }
     local faction = Data.faction(record.faction_id)
     local district = Data.district(record.district_id)

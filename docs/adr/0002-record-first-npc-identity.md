@@ -1,6 +1,6 @@
 # ADR-0002: Records own NPC identity; peds are materialized for encounters
 
-- Status: accepted (implemented in the POC)
+- Status: accepted (implemented; public MIT alpha released 2026-12-19 — the "POC" wording below is the original decision context)
 - Date: 2026-12-19
 - Deciders: project owner + agent
 

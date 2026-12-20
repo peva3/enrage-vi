@@ -1,5 +1,5 @@
 --!strict
--- enRAGE VI - Nemesis-style living world proof of concept for GTA VI 1.0.2.1
+-- enRAGE VI - Nemesis-style living world mod for GTA VI 1.0.2.1 (public alpha)
 -- Runs on VISE under VODKA. All simulation lives in lib/evi_*.luau (pure core
 -- plus runtime adapter). This entry point wires the runtime to VISE and draws
 -- the overlay: name cards, toasts, and the F8 debug panel.

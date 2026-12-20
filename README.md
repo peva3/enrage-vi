@@ -4,8 +4,8 @@
   <p><strong>GTA VI Nemesis system &amp; living-world mod for Story Mode.</strong><br>
   A GTA VI-native remake of the RDR2 <strong>enRAGE</strong> design — crews, grudges, gang hideouts and the GRUDGE iFruit phone app.</p>
   <p>
-    <a href="https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha"><img alt="Status: Alpha / WIP, open for testing" src="https://img.shields.io/badge/status-alpha%20%2F%20WIP%20-%20open%20for%20testing-ec4899?style=flat-square"></a>
-    <a href="https://github.com/peva3/enrage-vi/releases"><img alt="Release: v0.1.0-alpha" src="https://img.shields.io/badge/release-v0.1.0--alpha-f59e0b?style=flat-square"></a>
+    <a href="https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.1"><img alt="Status: Alpha / WIP, open for testing" src="https://img.shields.io/badge/status-alpha%20%2F%20WIP%20-%20open%20for%20testing-ec4899?style=flat-square"></a>
+    <a href="https://github.com/peva3/enrage-vi/releases"><img alt="Release: v0.1.0-alpha.1" src="https://img.shields.io/badge/release-v0.1.0--alpha.1-f59e0b?style=flat-square"></a>
     <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3da639?style=flat-square"></a>
     <img alt="GTA VI 1.0.2.1" src="https://img.shields.io/badge/GTA%20VI-1.0.2.1-5865F2?style=flat-square">
     <img alt="VISE 0.9.1" src="https://img.shields.io/badge/VISE-0.9.1-6366f1?style=flat-square">
@@ -42,7 +42,7 @@ The mod is built for **GTA VI story mode on build 1.0.2.1** on **VODKA / larp-fa
 
 | | |
 | :--- | :--- |
-| **Status** | **Alpha / WIP — loads in game, open for testing** (`v0.1.0-alpha`) |
+| **Status** | **Alpha / WIP — loads in game, open for testing** (`v0.1.0-alpha.1`) |
 | **Game** | GTA VI Xbox Series build `1.0.2.1` (Story Mode only, offline) |
 | **Runner / layer** | [VODKA](https://github.com/skuza-oss/vodka) `0.8.1` on Windows (tested); VISE-enabled larp-family runners supported where VISE runs |
 | **Runtime / framework** | [VISE](https://github.com/letilav0/VISE) `0.9.1` (hot-reloadable Luau) |
@@ -126,7 +126,7 @@ Full design, limits and live test steps: [docs/safety-guardrails.md](docs/safety
 
 ### Quick start (release zip)
 
-1. Download `enrage-vi-v0.1.0-alpha.zip` and its `.sha256` from [Releases](https://github.com/peva3/enrage-vi/releases), verify the hash, and extract it.
+1. Download `enrage-vi-v0.1.0-alpha.1.zip` and its `.sha256` from [Releases](https://github.com/peva3/enrage-vi/releases), verify the hash, and extract it.
 2. Install **VISE 0.9.1** into your runner folder (see [VISE](https://github.com/letilav0/VISE) and [INSTALL.md](INSTALL.md)). Close the game.
 3. From the extracted folder, run:
 
@@ -159,7 +159,7 @@ Full design, limits and live test steps: [docs/safety-guardrails.md](docs/safety
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-This writes `dist\enrage-vi-v0.1.0-alpha.zip`, its `.sha256`, and the staged folder (all gitignored). See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup.
+This writes `dist\enrage-vi-v0.1.0-alpha.1.zip`, its `.sha256`, and the staged folder (all gitignored). See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup.
 
 ---
 
@@ -256,7 +256,7 @@ Contributions and test reports are welcome while the project is in alpha.
 - [docs/gap-analysis.md](docs/gap-analysis.md) — RDR2 → GTA VI adaptation map and remaining GTA-native gaps
 - [docs/voice-acting.md](docs/voice-acting.md) — ambient speech reuse and scoped local voice generation
 - [docs/test-report.md](docs/test-report.md) — offline tests, validator, host preview and UI verification evidence
-- [CHANGELOG.md](CHANGELOG.md) — release history (`v0.1.0-alpha`)
+- [CHANGELOG.md](CHANGELOG.md) — release history (`v0.1.0-alpha.1`)
 - [TODO.md](TODO.md) — completed work and next slices
 - [PROJECT.md](PROJECT.md) — repository facts and maintainer notes
 - [SCOPE.md](SCOPE.md) — guiding principle, pillars, deferred list and acceptance status

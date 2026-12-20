@@ -1,6 +1,6 @@
 # SCOPE — enRAGE VI (working title)
 
-> Status: **Public alpha `v0.1.0-alpha` (2026-12-19): expanded build + GTA VI-native adaptation + GRUDGE phone app + safety guardrails implemented and verified offline; loads in game, open for testing; full manual in-game checklist pending.**
+> Status: **Public alpha `v0.1.0-alpha.1` (2026-12-19): expanded build + GTA VI-native adaptation + GRUDGE phone app + safety guardrails implemented and verified offline; loads in game, open for testing; full manual in-game checklist pending.**
 > Original source-only mod released under the MIT License (`LICENSE`); no game files, runtime binaries or saves are included. See `SECURITY.md` and `CONTRIBUTING.md` for project policies.
 
 ## Guiding principle
@@ -19,9 +19,9 @@
 
 GTA VI-specific changes are allowed where the platform requires them (VISE Luau instead of C# ScriptHookRDR2DotNet, VISE overlay/menu instead of WinForms F11, VISE story-save blobs/chunking instead of JSON documents on disk, GTA VI native catalog instead of RDR2 natives) **and** where an RDR2 mechanic has no GTA VI equivalent (for example camps -> gang hideouts/operations, telegraphs -> burner messages, funerals/processions -> street memorials, "Ride With Me" -> riding shotgun/rolling with you).
 
-## What the POC implements now
+## What the public alpha implements now
 
-| enRAGE pillar | POC implementation |
+| enRAGE pillar | Alpha implementation |
 | --- | --- |
 | Identity | Generated name, 7 tempers (Hothead, Proud, Cold, Coward, Greedy, Loyal, Drifter), 2 traits of 16, quirk, trade, faith, family, 2 dated backstory beats, faction, rank, district, model |
 | Grudges | Deeds: insult, assault, robbery, vehicle theft, threaten, killing, kin killed, kindness, peace offer, payoff; temper multipliers; three revenge tiers; 0..100 clamp; cooling; witness gate; per-record `need`/`stress`/`goal` (stress moves with deeds, `need` interrogation question, name-card line) |
@@ -57,12 +57,12 @@ GTA VI-specific changes are allowed where the platform requires them (VISE Luau 
 - Deeper companion AI: "roll with me" / riding shotgun, entering vehicles, laid-up timer after injury, calling/sending home via phone.
 - Deeper crew wars: drive-by/turf clashes and multi-crew street battles; hideout seizure is already in, territory beyond hideout ownership is not.
 
-## Non-goals (POC)
+## Non-goals (alpha)
 
 - Multiplayer, online, co-op or any network feature.
 - Editing game archives, models, textures or other assets. Script + data + overlay UI only.
 - LLM dialogue, text-to-speech, voice cloning or external AI services.
-- Mod manager, launcher, installer, public package or marketplace listing.
+- An official mod-manager/marketplace integration or a custom launcher; community managers are optional and not required. Release packaging and the PowerShell installers ship with the alpha.
 - Changes to story missions, story characters or the main narrative.
 - RDR2 frontier systems that have no GTA VI equivalent: camping/camp upkeep, trains, stagecoaches, wagons, horse care, frontier towns/saloons/sheriffs, wilderness natural spots, chapter/era/epilogue transitions, night shelling. Their GTA VI-native equivalents are listed in `docs/gap-analysis.md` §1.
 
@@ -73,7 +73,7 @@ GTA VI-specific changes are allowed where the platform requires them (VISE Luau 
 | D1 | Working name | **enRAGE VI**, repository `enrage-vi`, code/log prefix `evi` |
 | D2 | Runtime stack | **VISE + Luau** on VODKA 0.8.1 (VISE v0.9.1 installed); C++20 plugin only if profiling demands it |
 | D3 | NPC identity | **Record-first hybrid**: durable `NemesisRecord`; encounters materialize a fresh ped from stored model/district; ambient peds adopted on qualifying witnessed deed; handles never persisted |
-| D4 | POC scope | Full enRAGE pillar set listed above (not just the earlier minimal Grudge + Ambush slice) |
+| D4 | Alpha scope | Full enRAGE pillar set listed above (not just the earlier minimal Grudge + Ambush slice) |
 | D5 | Factions | 8 authored factions with full 4-rank hierarchy, succession, relations, economy and wars |
 | D6 | Presentation | VISE HUD overlay (name card, toasts, F8 debug panel) + VISE Menu extensions page (`F4 -> Extensions & Custom Menus -> enRAGE VI`) |
 | D7 | Persistence | Chunked `vise.gameui.save_get/save_set` story-save blobs, compact `EVIW2` codec (schema 2, legacy `EVIW1` decode), `vise.storage` fallback, checksum |

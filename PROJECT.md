@@ -4,7 +4,7 @@
 
 ## What this repository is
 
-Public alpha repository for **enRAGE VI** (`v0.1.0-alpha`), an original GTA VI remake of the RDR2 enRAGE living-world / Nemesis system. Story mode only, MIT-licensed (see `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`). Guiding principle: keep enRAGE's behavioral design and breadth **adapted in spirit to GTA VI's modern crime sandbox** — gang hideouts/operations instead of camps, crews and turf instead of frontier factions, burner messages instead of telegraphs, street memorials instead of funeral processions, vehicle-era companions; RDR2 frontier mechanics (camping, trains, wagons, horses, saloons, era/epilogue) are not transplanted. Platform changes are made where required.
+Public alpha repository for **enRAGE VI** (`v0.1.0-alpha.1`), an original GTA VI remake of the RDR2 enRAGE living-world / Nemesis system. Story mode only, MIT-licensed (see `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `SUPPORT.md`). Guiding principle: keep enRAGE's behavioral design and breadth **adapted in spirit to GTA VI's modern crime sandbox** — gang hideouts/operations instead of camps, crews and turf instead of frontier factions, burner messages instead of telegraphs, street memorials instead of funeral processions, vehicle-era companions; RDR2 frontier mechanics (camping, trains, wagons, horses, saloons, era/epilogue) are not transplanted. Platform changes are made where required.
 
 ## Location and boundary
 
@@ -19,7 +19,7 @@ Public alpha repository for **enRAGE VI** (`v0.1.0-alpha`), an original GTA VI r
 - Phone app framework: **phone-kit 0.3.0** (third-party, MIT OR Apache-2.0, dazacode/phone-kit) installed into `Vodka\plugins\phone-kit.asi` + `Vodka\plugins\PhoneKit\phone-kit-host.exe` + `Vodka\scripts\phone_kit_runtime.luau` + `Vodka\scripts\phone_kit\sdk\*`; WebView2 Runtime 158+ required (present). Installer: `scripts\install-phone-kit.ps1`; notices in `THIRD_PARTY_NOTICES.md` / `third_party/phone-kit/`.
 - Offline tests: VISE Developer SDK 0.9.1 (`vise-mod-test.exe` + `vise-luau.asi` + `scripts/lib` + `profiles/natives.1.0.2.1.json`). Script: `scripts\run-tests.ps1`.
 - Static validation: VISE `scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check`.
-- Packaging: `scripts\package.ps1` -> `dist\enrage-vi-v0.1.0-alpha.zip` + `.sha256` (gitignored).
+- Packaging: `scripts\package.ps1` -> `dist\enrage-vi-v0.1.0-alpha.1.zip` + `.sha256` (gitignored).
 
 ## Layout
 
@@ -55,11 +55,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-to-vodka.ps1
 - **GRUDGE in-game phone app (Tier B) implemented**: phone-kit 0.3.0 handset render target + WebView2 HTML/CSS/JS app (`mod/phone_app/grudge/`) with six tabs (PULSE/TARGETS/CREWS/WIRE/ALLIES/LAB) and original 128x128 icon; `evi_phone.luau` snapshots/actions + queue-poll bridge in `evi_runtime.luau`; shared runtime helpers with F4 menu; host preview and headless DOM checks pass; in-game phone tests P1–P9 pending. `docs/phone-app-research.md` updated.
 - **Base-game safety guardrails implemented**: composite `game_busy` gate (mission/cutscene/fade/no player control/dead player) pauses and cleans up own cast/companions/prompt and suppresses hints/speech/name tags; RDR2 enRAGE-inspired calm windows (3 s load grace, 2.5 s post-busy settle, >200 m jump cleanup + 4 s settle keeping companions, best-effort 15 min story-scene/random-event hold on nearest non-owned mission entity); read-only save fail-safe for unreadable existing blobs until explicit Reset world; ambient eligibility excludes mission/random-event peds, players, non-humans, vehicle peds, own actors and already-fighting/dead peds; player-only damage attribution via `HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY`; vehicle guard defers/blocks spawns; 29-native allowlist validator enforces pure-core isolation, save blob budget, calm markers/options and phone input patch allowlist and runs in tests/packaging (`docs/safety-guardrails.md`, `docs/rdr2-enrage-compatibility-notes.md`, manual checks S1-S9).
 - 48/48 offline tests pass across 23 files; static Luau + safety validation clean (11 files); packaged; deployed to local VODKA/VISE with phone-kit 0.3.0.
-- **Public alpha (`v0.1.0-alpha`) released:** repo public, MIT license + community/security docs/issue templates added, versioned release archive with install guide for VODKA/larp, VISE and phone-kit. The mod loads in game and the GRUDGE tile renders on the handset with keyboard navigation observed live; **PS5 controller navigation and the full in-game checklist (P1–P9, S1–S9, native prompt/name-tag/companion/spawn/damage/save-blob behaviour) remain open for alpha testers** (`docs/manual-test-checklist.md`).
+- **Public alpha (`v0.1.0-alpha.1`) released:** repo public, MIT license + community/security docs/issue templates added, versioned release archive with install guide for VODKA/larp, VISE and phone-kit. The mod loads in game and the GRUDGE tile renders on the handset with keyboard navigation observed live; **PS5 controller navigation and the full in-game checklist (P1–P9, S1–S9, native prompt/name-tag/companion/spawn/damage/save-blob behaviour) remain open for alpha testers** (`docs/manual-test-checklist.md`).
 
 ## Agent notes
 
-- Read `SCOPE.md` and `docs/architecture.md` first. Keep legal concerns out of POC scoping per project owner direction.
+- Read `SCOPE.md` and `docs/architecture.md` first. Keep the GTA VI-native vocabulary and safety boundaries intact; do not reintroduce RDR2 frontier mechanics.
 - Never copy code/assets from enRAGE or other mods; implement original code against VISE public APIs.
 - Keep the pure core (`evi_world`, `evi_data`, `evi_rng`, `evi_codec`, `evi_presenter`, `evi_persist`) free of VISE/game calls so offline tests stay possible. Native/UI access belongs in `evi_runtime.luau` / `enrage_vi.luau`. `evi_phone.luau` only builds JSON-safe tables and guards optional VISE event-bus calls; phone-kit calls are queued and processed in `Runtime:tick`.
 - GRUDGE phone app edits live in `mod/phone_app/grudge/`; after edits, test via phone-kit host preview and headless Edge DOM harness, then `scripts\install-to-vodka.ps1` copies the app into `Vodka\scripts\phone_kit\apps\grudge\`.
