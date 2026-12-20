@@ -19,6 +19,9 @@ out/
 
 # Local test saves and backups (never commit saves)
 saves/
+saves-backup-*/
+save-backups/
+pre-enrage-test-*
 *.backup
 *.bak
 
