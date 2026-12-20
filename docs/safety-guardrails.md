@@ -131,7 +131,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\validate-safety.ps1
 It is also wired into:
 
 - `scripts/run-tests.ps1` — runs after the offline test suite; a safety failure fails the test command.
-- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.1.zip` if safety validation fails.
+- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.2.zip` if safety validation fails.
 
 ## Automated safety tests
 

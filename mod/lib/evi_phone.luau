@@ -12,7 +12,7 @@ local Presenter = require("evi_presenter")
 local Phone = {}
 
 Phone.APP_ID = "grudge"
-Phone.VERSION = "0.1.0-alpha.1"
+Phone.VERSION = "0.1.0-alpha.2"
 Phone.MAX_INBOX = 64
 
 local function copy_list(src: { any }?): { any }
@@ -326,6 +326,8 @@ function Phone.crews(runtime: any): any
         if h ~= nil then
             local owner = Data.faction(h.faction_id)
             local is_local = h.id == local_id
+            local discovered = h.discovered == true
+            local intel = discovered or is_local
             hideouts[#hideouts + 1] = {
                 id = h.id,
                 name = h.name,
@@ -333,10 +335,13 @@ function Phone.crews(runtime: any): any
                 owner = owner.name,
                 district_id = h.district_id,
                 district = Data.district(h.district_id).name,
-                product = h.product or 0,
-                cash = h.cash or 0,
-                guards = h.guards or 0,
-                discovered = h.discovered == true,
+                -- Exact stock/guards are only exposed for discovered hideouts
+                -- (the local district hideout is visible for the daily hit).
+                product = if intel then (h.product or 0) else 0,
+                cash = if intel then (h.cash or 0) else 0,
+                guards = if intel then (h.guards or 0) else 0,
+                intel = intel,
+                discovered = discovered,
                 last_hit_day = h.last_hit_day or 0,
                 hit_today = (h.last_hit_day or 0) == w.day,
                 is_local = is_local,

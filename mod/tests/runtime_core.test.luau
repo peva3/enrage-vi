@@ -12,6 +12,7 @@ T.test("runtime tracks nearest ped, adopts on damage, persists and reloads", fun
     local health = 100
     local dead = false
     local generation = 0
+    local hour = 8
     local hooks = {
         load_saved_text = function()
             return saved
@@ -24,7 +25,7 @@ T.test("runtime tracks nearest ped, adopts on damage, persists and reloads", fun
         get_player = function()
             return playerAt(1000.0, -1000.0, 12.0) -- Vice Beach
         end,
-        get_hour = function() return 8 end,
+        get_hour = function() return hour end,
         mission_active = function() return false end,
         pressed_debug = function() return false end,
         nearest_ped = function(_x, _y, _z, _r) return "ambient_ped_1" end,
@@ -83,6 +84,7 @@ T.test("runtime tracks nearest ped, adopts on damage, persists and reloads", fun
     local switched_name = switched.records[switched.record_order[1]].name
     saved = World.encode(switched)
     generation = 1
+    hour = 1 -- earlier clock than the old save must not trigger a phantom day advance
     rt2:tick(0.5)
     T.equal(rt2.world.day, 5)
     T.equal(rt2.world.records[rt2.world.record_order[1]].name, switched_name)

@@ -98,7 +98,16 @@ T.test("phone snapshots expose pulse, targets, dossiers, crews, wire, allies and
     T.equal(local_h.id, crews.local_hideout_id)
     T.equal(local_h.can_hit, true)
     T.equal(local_h.hit_today, false)
+    T.equal(local_h.intel, true)
     T.truthy(local_h.product > 0 and local_h.cash > 0 and local_h.guards > 0)
+    for _, h in ipairs(crews.hideouts) do
+        if not h.is_local then
+            T.equal(h.intel, false)
+            T.equal(h.product, 0)
+            T.equal(h.cash, 0)
+            T.equal(h.guards, 0)
+        end
+    end
     local crew = crews.crews[1]
     T.equal(crew.id, "vice_beach_crew")
     T.equal(#crew.roster, 4)

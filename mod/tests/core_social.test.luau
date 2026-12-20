@@ -168,6 +168,12 @@ T.test("recruiting removes a nemesis from the faction and from encounters", func
             T.truthy(id ~= r.id, "recruit removed from faction roster")
         end
     end
+    -- The vacated seat is filled by succession, not left empty forever.
+    T.truthy(World.faction_leader(w, r.faction_id) ~= nil)
+    for rank = 1, 3 do
+        T.equal(#w.factions[r.faction_id].roster[rank], Data.RANK_TARGETS[rank])
+    end
+    T.truthy(#res.succession >= 1)
     local rel, rerr = World.release_recruit(w, r.id, 5)
     T.truthy(rel ~= nil)
     T.equal(rerr, nil)

@@ -418,6 +418,7 @@ function Runtime.new(opts: any?): any
         save_readonly = false,
         load_problem = nil,
         save_blob_error = nil,
+        last_save_error = nil,
         poll_accum = 0.0,
         poll_interval = o.poll_interval or 0.5,
         save_interval = o.save_interval or 2.0,
@@ -438,6 +439,7 @@ function Runtime.new(opts: any?): any
         mission_active = false,
         game_busy = false,
         busy_reason = nil,
+        display_hold = nil,
         safety_blocks = 0,
         tracked = nil,
         encounter_handle = nil,
@@ -785,7 +787,10 @@ function Runtime:_refresh_save_generation(): boolean
     self.panel = nil
     self.name_card = nil
     self.last_pos = nil
+    self.last_hour = nil
     self.last_encounter_attempt = -100.0
+    self.save_accum = 0.0
+    self.last_save_error = nil
     self.pending_actions = {}
     self:_load_now()
     return true
@@ -847,6 +852,7 @@ function Runtime:flush_save(): (boolean, string?)
         return false, "not_loaded"
     end
     if self:_refresh_save_generation() then
+        self.save_accum = 0.0
         return false, "story_save_reloaded"
     end
     if self.save_disabled then
@@ -880,6 +886,7 @@ function Runtime:flush_save(): (boolean, string?)
     if saved then
         self.dirty = false
         self.save_accum = 0.0
+        self.last_save_error = nil
         return true, nil
     end
     local reason = tostring(err or "save_failed")
@@ -890,7 +897,13 @@ function Runtime:flush_save(): (boolean, string?)
         self:log("persistence unavailable in this host; saves disabled")
         return false, reason
     end
-    self:log("save failed: " .. reason)
+    -- Back off for another save interval; log each distinct failure once so a
+    -- persistent problem does not write "save failed" on every tick.
+    self.save_accum = 0.0
+    if self.last_save_error ~= reason then
+        self:log("save failed: " .. reason)
+        self.last_save_error = reason
+    end
     return false, reason
 end
 
@@ -1902,6 +1915,9 @@ function Runtime:_process_actions()
             self.tracked = nil
             self.last_encounter_attempt = -100.0
             self.story_scene = nil
+            self.story_scene_recent = nil
+            self.save_blob_error = nil
+            self.last_save_error = nil
             self.dirty = true
             if self.save_readonly then
                 self.save_readonly = false
@@ -2466,6 +2482,9 @@ function Runtime:_poll_game(step: number)
         self:_spawn_encounter_allies_if_needed()
     end
     self:_poll_companions()
+    -- Cache the hold for the HUD/render thread: get_overlay_state must stay
+    -- free of native hook calls because on_hud runs outside the script tick.
+    self.display_hold = self:_safety_hold()
 end
 
 function Runtime:tick(dt: number)
@@ -2551,7 +2570,7 @@ function Runtime:get_overlay_state(): any
         companions = companions_count,
         speech_enabled = self.speech_enabled,
         prompt_text = if self.prompt ~= nil then self.prompt.text else nil,
-        safety_hold = self:_safety_hold(),
+        safety_hold = self.display_hold,
         save_readonly = self.save_readonly,
     })
     return {

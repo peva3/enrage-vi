@@ -1093,9 +1093,13 @@ function World.recruit_record(world: any, target_id: string, day: number?): (any
     rec.hate = math.min(rec.hate, 15)
     world.recruits[#world.recruits + 1] = target_id
     world.recruits = copy_list(world.recruits)
+    -- A recruited officer leaves a real vacancy: the crew promotes up the
+    -- chain and backfills its last seat, just like a death in the roster.
+    local fill_events: { any } = {}
+    World.fill_faction_vacancy(world, rec.faction_id, d, fill_events)
     World.add_chronicle(world, "recruit", string.format("%s has turned and rides with you.", rec.name), d, rec.id)
     World.add_news(world, rec.district_id, string.format("%s turns on old crew", rec.name), string.format("%s, once of the %s, has been seen riding with a new crew.", rec.name, Data.faction(rec.faction_id).name), d)
-    return { type = "recruit", record_id = rec.id, record_name = rec.name }, nil
+    return { type = "recruit", record_id = rec.id, record_name = rec.name, succession = fill_events }, nil
 end
 
 function World.release_recruit(world: any, target_id: string, day: number?): (any?, string?)

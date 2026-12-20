@@ -10,7 +10,34 @@ While the project is in `0.x`, minor releases may contain breaking changes.
 
 ### Added
 
-- Nothing yet since `0.1.0-alpha.1`.
+- Nothing yet since `0.1.0-alpha.2`.
+
+## [0.1.0-alpha.2] - 2026-12-19
+
+Second hardening sweep before wider posting. Published as a normal GitHub
+release (clearly titled Alpha) so the downloadable zip appears as the Latest
+release on the repository sidebar.
+
+### Fixed
+
+- **HUD render-thread safety:** `get_overlay_state` no longer evaluates
+  `_safety_hold()` (which can call native hooks). The last hold is cached on the
+  script tick, so the DX12 HUD callback stays pure and never calls
+  `vise.native.call` off-thread.
+- **Recruiting officers leaves no dead vacancy:** `World.recruit_record` now
+  promotes/backfills the crew like a death does, so recruiting a leader/captain
+  does not leave a crew leaderless forever.
+- **Save switching clock reset:** a generation change clears `last_hour`, so
+  loading a save earlier in the day no longer causes a phantom day advance.
+- **Save failure throttling:** failed writes reset the save interval and log
+  each distinct error once instead of retrying/logging every tick.
+- **Hideout intel no longer leaks:** undiscovered non-local hideouts report
+  `intel = false` with zeroed stock/guards, and GRUDGE shows "No intel yet".
+- **GRUDGE back button during confirm dialog:** Circle/B now closes the reset
+  confirmation instead of putting the phone away.
+- **Worst-case save budget test:** a full 48-record/16-ambient world with capped
+  deeds, wounds and relations is verified to fit 15 x 3500-byte chunks
+  (49 offline tests across 24 files).
 
 ## [0.1.0-alpha.1] - 2026-12-19
 
@@ -86,6 +113,7 @@ checks) are still being verified.
 - Saves are per-save VISE blobs; back up your save before testing. No game
   files, runtime binaries or saves are distributed in this repository.
 
-[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.1...HEAD
+[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.2...HEAD
+[0.1.0-alpha.2]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.1
 [0.1.0-alpha]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha

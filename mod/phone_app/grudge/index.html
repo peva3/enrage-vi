@@ -931,7 +931,7 @@
           <span class="row-main">
             <span class="row-title">${esc(h.name)}</span>
             <span class="row-sub">${esc(h.owner)} · ${esc(h.district)}</span>
-            <span class="row-sub">${esc(h.product)} product · $${fmtNum(h.cash)} · ${esc(h.guards)} guards</span>
+            <span class="row-sub">${h.intel ? `${esc(h.product)} product · $${fmtNum(h.cash)} · ${esc(h.guards)} guards` : "No intel yet"}</span>
           </span>
           <span class="row-right"><span class="badge ${h.discovered ? "good" : "muted"}">${h.discovered ? "Found" : "Unconfirmed"}</span></span>
         </div>`;
@@ -1310,7 +1310,12 @@
   });
 
   window.addEventListener("phone-back", (e) => {
-    if (confirmDlg.open) return;
+    if (confirmDlg.open) {
+      e.preventDefault();
+      confirmAction = null;
+      confirmDlg.close();
+      return;
+    }
     if (state.detailId) {
       e.preventDefault();
       state.detailId = null;

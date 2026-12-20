@@ -171,6 +171,12 @@ T.test("scripted scene hold follows a non-owned mission entity and releases when
     T.truthy(string.find(joined, "safety gate: story scene nearby", 1, true) ~= nil)
     T.equal(rt:_safety_hold(), "story_scene")
     T.equal(rt.tracked, nil)
+    -- The HUD render thread must read a cached hold, never native hooks.
+    local saved_coords = rt.hooks.ped_coords
+    rt.hooks.ped_coords = function() error("HUD must not call native hooks") end
+    local overlay = rt:get_overlay_state()
+    rt.hooks.ped_coords = saved_coords
+    T.truthy(string.find(table.concat(overlay.debug_lines, "\n"), "SAFETY HOLD: story_scene", 1, true) ~= nil)
     for _ = 1, 3 do
         rt:tick(0.5)
     end
