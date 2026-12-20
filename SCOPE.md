@@ -1,21 +1,22 @@
 # SCOPE — enRAGE VI (working title)
 
-> Status: **Expanded POC implemented and verified offline; manual in-game test pending** (2026-12-19).
+> Status: **Expanded POC + GTA VI-native adaptation implemented and verified offline; manual in-game test pending** (2026-12-19).
 > Pure proof of concept. Licensing, public-release and other legal matters stay outside this scope until before any public release.
 
 ## Guiding principle
 
-**Remake enRAGE for GTA VI.** The RDR2 enRAGE mod is the blueprint. Initial build keeps enRAGE's choices and breadth wherever GTA VI allows:
+**Remake enRAGE for GTA VI — in spirit, not by copy-paste.** The RDR2 enRAGE mod is the behavioral blueprint, adapted to GTA VI's modern Vice City / Leonida crime sandbox. RDR2 frontier mechanics are translated to GTA VI-native equivalents, never transplanted literally (`docs/gap-analysis.md` §1):
 
-- Every NPC the player crosses can become a named person: temper, traits, quirks, trade, faith, family, dated life story, faction, rank and home district.
-- Grudges come from what the player did (assault, robbery, theft, threats, killing, kindness), scaled by temper, escalating Resentful -> Vengeful -> Murderous, cooling when ignored.
-- Nemeses who survive carry scars and come back angrier; death spreads to kin and friends.
-- Eight factions with a four-rank chain of command (Leader, Underboss, Captain, Soldier), succession and promotions, supplies, treasury, relations and wars that run whether or not the player is watching.
-- Interrogation reveals leaders, supplies, plans and grudges; telegrams offer peace, threats or pay-offs; sparing/turning a nemesis can recruit him.
-- Chronicle and per-district newspapers report what happened; a daily simulation ticks the world forward.
+- Every NPC the player crosses can become a named person: temper, traits, quirks, trade, faith, family, dated life story, crew, rank and home district.
+- Grudges come from what the player did (assault, robbery, vehicle theft, threats, killing, kindness), scaled by temper, escalating Resentful -> Vengeful -> Murderous, cooling when ignored.
+- Nemeses who survive carry scars and come back angrier; death spreads to kin and friends and triggers a **street memorial** the next day.
+- Eight crews with a four-rank chain of command (Leader, Underboss, Captain, Soldier), succession and promotions, **product/cash** economies, relations, agendas and crew wars that run whether or not the player is watching.
+- **Gang hideouts and operations** replace RDR2 camps: one crew hideout per home district with product, cash and guards; the player can hit a hideout for product/cash, and wars can seize it (turf = owned hideouts). **No camping, trains, stagecoaches, wagons, horses or frontier towns.**
+- Interrogation at gunpoint reveals leader, **stash**, plans, grudge and need; **burner messages** offer peace, threats or pay-offs; sparing/turning a nemesis can recruit him into your crew ("rolls with you").
+- Chronicle and per-district local news report what happened; a daily simulation ticks the city forward.
 - Deterministic local rules and authored content (no LLM/service dependency), data-driven settings, per-save world state, layered UI.
 
-GTA VI-specific changes are allowed only where the platform requires them (VISE Luau instead of C# ScriptHookRDR2DotNet, VISE overlay/menu instead of WinForms F11, VISE story-save blobs/chunking instead of JSON documents on disk, GTA VI native catalog instead of RDR2 natives).
+GTA VI-specific changes are allowed where the platform requires them (VISE Luau instead of C# ScriptHookRDR2DotNet, VISE overlay/menu instead of WinForms F11, VISE story-save blobs/chunking instead of JSON documents on disk, GTA VI native catalog instead of RDR2 natives) **and** where an RDR2 mechanic has no GTA VI equivalent (for example camps -> gang hideouts/operations, telegraphs -> burner messages, funerals/processions -> street memorials, "Ride With Me" -> riding shotgun/rolling with you).
 
 ## What the POC implements now
 
@@ -25,34 +26,35 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | Grudges | Deeds: insult, assault, robbery, vehicle theft, threaten, killing, kin killed, kindness, peace offer, payoff; temper multipliers; three revenge tiers; 0..100 clamp; cooling; witness gate; per-record `need`/`stress`/`goal` (stress moves with deeds, `need` interrogation question, name-card line) |
 | Survival & scars | Survived outcome keeps record alive, adds a scar, raises hate; escaped / player died variants; killed marks dead and runs obituary/unrest |
 | Social propagation | Kin / friend / rival relations seeded and created on ambient adoption; death gives kin/friends a scaled `kin_killed` grudge, chronicle entry and news |
-| Factions & hierarchy | 8 authored factions, Leader/Underboss/Captain/Soldier rosters, death -> promotion/backfill succession, supplies/treasury growth, relations matrix, wars for relations <= -60 with skirmish deaths; agendas (`expand`/`money`/`revenge`/`hold`) shape economy/strike/capture/camp growth; explicit `declare_war`; initial wars declared; territory counts; funerals/processions next day for every death |
-| Interrogation | Questions: leader, supplies, plans, grudge -> answers text + chronicle |
-| Telegraphs | peace (hate cap + 3-day truce), threaten (hate up, truce cleared), payoff (hate down, paid_off + truce) |
+| Crews & hierarchy | 8 authored crews, Leader/Underboss/Captain/Soldier rosters, death -> promotion/backfill succession, product/cash growth, relations matrix, crew wars for relations <= -60 with skirmish deaths and hideout seizures; agendas (`expand`/`money`/`revenge`/`hold`) shape economy/strike/seizure/hideout stock; explicit `declare_war`; initial wars declared; turf = owned hideouts; street memorials next day for every death |
+| Interrogation | Questions: leader, stash, plans, grudge, need -> answers text + chronicle |
+| Burner messages | peace (hate cap + 3-day truce), threaten (hate up, truce cleared), payoff (hate down, paid_off + truce) |
 | Recruits | Recruit turns an alive nemesis: removed from faction/encounters, added to `recruits`; release restores a low-hate alive record |
 | Encounters | Eligibility by district, hate >= Resentful, truce, cooldown, mission gate, one active; select highest score; begin/resolve with killed/survived/escaped/player_died/aborted; squads by tier (Vengeful 1 faction ally, Murderous 2) spawned/tracked/voiced/cleaned up; runtime spawns with VISE `npc_director`, orders `TASK_COMBAT_PED`, monitors death/escape/mission/timeout |
-| Native prompts & spare/recruit | `prompt_helpers` world prompt on the active nemesis: `INTERROGATE <name>` cycles the four questions each press; at low health it becomes `SPARE & RECRUIT <name>` and turns the encounter into a recruit |
+| Native prompts & spare/recruit | `prompt_helpers` world prompt on the active nemesis: `INTERROGATE <name>` cycles the five questions each press; at low health it becomes `SPARE & RECRUIT <name>` and turns the encounter into a recruit |
 | In-world name tags | `debug_draw` floating labels over the active nemesis and tracked adopted records (name + hate tier), toggle from menu |
 | Recruit companions | Spawned from `recruits` via `npc_director`; joined to the player's ped group (`PED::GET_PED_GROUP_INDEX`, `SET_PED_AS_GROUP_MEMBER`, config flag 222, shared relationship group) so they follow/fight as group members; companion-down detection; dismiss and cleanup |
-| Camps / holdings | 8 faction camps (one per home district) with supplies/treasury/defenders/discovered/last-raid-day; reveal, raid once per day (loot subtracted from camp + faction, robbery deed against leader, chronicle/news), capture on war skirmish (camp changes owner, news/chronicle) |
+| Gang hideouts & operations | 8 crew hideouts (one per home district) with product/cash/guards/discovered/last-hit-day; reveal, hit operation once per day for product and cash (loot subtracted from hideout + crew, robbery deed against leader, chronicle/news), war seizure changes owner (news/chronicle); no camps, wagons or trains |
 | Disguise | World `masked` flag (toggle menu): deeds are ignored while masked unless `unmasked=true` (witness saw the face) |
 | X-ray / wounds | Every Assault/Killing adds a deterministic wound (part, kind, severity scaled by hate) capped at 8; retained on death/survival; summary shown on name cards, X-ray panel and log |
 | Routines | Deterministic per-record morning/afternoon/night routine (activity + spot + district); shown on name cards, Locate action panel and log |
 | Existing voice reuse | `evi_speech.luau` maps enRAGE interactions to GTA VI default ambient contexts (`taunt`, `insult`, `thanks`, `greet_friendly`, etc.) and plays them on the live ped via `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE` with the 0x48-byte request buffer (forced fresh id, variation -1); game subtitle + our hint/overlay text cover missing contexts; F4 toggle; local voice generation for conversational gaps scoped in `docs/voice-acting.md` |
-| World simulation | Daily tick: cooling, faction + camp economy, wars/skirmishes, camp captures, promotions, newspaper publishing, chronicle trim |
-| Presentation | Name card on encounter, toast notifications, F8 debug panel (records/top nemeses/chronicle/mask/speech/recruits/companions/camps/prompt), reader overlay panel for local newspaper, chronicle, faction hierarchy, X-ray and routine, F4 VISE menu page of 23 actions, logs `[evi]`, native game hint box via `game_ui.hint` |
+| World simulation | Daily tick: cooling, crew + hideout economy, agendas, crew wars/skirmishes, hideout seizures, street memorials, promotions, newspaper publishing, chronicle trim |
+| Presentation | Name card on encounter, toast notifications, F8 debug panel (records/top nemeses/chronicle/mask/speech/recruits/companions/hideouts/prompt), reader overlay panel for local news, chronicle, crew hierarchy, trauma/X-ray and routine, F4 VISE menu page of 23 actions, logs `[evi]`, native game hint box via `game_ui.hint` |
 | Runtime (GTA VI) | VODKA + VISE 0.9.1: nearest-ped tracking, health-drop damage detection, ambient adoption, native prompts, name tags, companion followers, per-save chunked `vise.gameui.save_get/save_set` blobs + `vise.storage` fallback, story mission gate via `vise.story.is_mission_active`, clock-wrap day detection |
-| Persistence | Compact line codec (`EVIW1`) -> 3500-byte chunks under `enRAGE VI` + `enRAGE VI 1..N` (<= 16 names, 4096 bytes each); checksum + length validation; schema version; now includes camps, masked flag and wounds |
+| Persistence | Compact line codec (`EVIW2`, schema 2) -> 3500-byte chunks under `enRAGE VI` + `enRAGE VI 1..N` (<= 16 names, 4096 bytes each); checksum + length validation; schema version; includes hideouts (product/cash/guards), street memorials, masked flag, wounds, needs/stress/goals, agendas and encounter squads; legacy `EVIW1` saves decode and re-encode as `EVIW2` |
 
 ## Deferred (next slices after the manual in-game run)
 
-- Camps as physical places with defenders/assault sequences, stash spots, supply wagons, train robberies, night shelling.
-- Richer routine/schedule simulation (ped scenarios/seating at spots, time-of-day encounters), saloon scenes, town reputation, funerals/processions.
-- Sighting geometry, disguises beyond the world mask flag, interrogation dialogue camera/animation, telegram prompts.
-- Full X-ray renderer; current wounds are deterministic records/panel text.
-- In-game phone app for the newspaper/chronicle (reader panel overlay is in place), iFruit app integration, localisation, settings UI.
+- **Hideout operations as physical places**: guards at authored hideout coordinates, safe/stash objective, multi-step hit, daily stash spots, timed contraband runs (cargo truck, boat, armored van) and road checkpoints, radar blips. No camps, trains, stagecoaches or wagons.
+- **Richer district life**: ped-level routine placement at urban hotspots (bars, clubs, gyms, marinas, motels, workplaces), time-of-day encounters, street memorial vigils as world events, per-district street rep/heat.
+- Sighting geometry and multiple witnesses, masks/outfits beyond the world mask flag, interrogation dialogue camera/animation, burner-message prompts on non-encounter nemeses.
+- Street encounter depth: standoff, shakedown/hold-up, surrender, fistfight, morale and aftermath loot; bar/club/motel/parking-lot encounter types.
+- Optional trauma/kill-cam renderer and body-part injury effects; current wounds are deterministic records/panel text.
+- Phone news app for local news/chronicle (reader panel overlay is in place), radar blips/turf HUD, radio/social feed integration, localisation, settings/content override UI.
 - Local AI voice generation for conversational gaps (corpus builder, cloning/conversion script, quality gates, custom-clip runtime playback): **scoped in `docs/voice-acting.md`**, not yet built. Existing ambient voice reuse (amplified barks) is implemented.
-- Deeper companion AI (vehicles, going home, "Ride With Me" at camps), recruit injuries/laid-up timer.
-- Richer faction wars (multi-man battles on the map, territory flips beyond camp capture).
+- Deeper companion AI: "roll with me" / riding shotgun, entering vehicles, laid-up timer after injury, calling/sending home via phone.
+- Deeper crew wars: drive-by/turf clashes and multi-crew street battles; hideout seizure is already in, territory beyond hideout ownership is not.
 
 ## Non-goals (POC)
 
@@ -61,6 +63,7 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 - LLM dialogue, text-to-speech, voice cloning or external AI services.
 - Mod manager, launcher, installer, public package or marketplace listing.
 - Changes to story missions, story characters or the main narrative.
+- RDR2 frontier systems that have no GTA VI equivalent: camping/camp upkeep, trains, stagecoaches, wagons, horse care, frontier towns/saloons/sheriffs, wilderness natural spots, chapter/era/epilogue transitions, night shelling. Their GTA VI-native equivalents are listed in `docs/gap-analysis.md` §1.
 
 ## Accepted decisions
 
@@ -72,17 +75,17 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | D4 | POC scope | Full enRAGE pillar set listed above (not just the earlier minimal Grudge + Ambush slice) |
 | D5 | Factions | 8 authored factions with full 4-rank hierarchy, succession, relations, economy and wars |
 | D6 | Presentation | VISE HUD overlay (name card, toasts, F8 debug panel) + VISE Menu extensions page (`F4 -> Extensions & Custom Menus -> enRAGE VI`) |
-| D7 | Persistence | Chunked `vise.gameui.save_get/save_set` story-save blobs, compact `EVIW1` codec, `vise.storage` fallback, checksum |
+| D7 | Persistence | Chunked `vise.gameui.save_get/save_set` story-save blobs, compact `EVIW2` codec (schema 2, legacy `EVIW1` decode), `vise.storage` fallback, checksum |
 | D8 | Integration | Standalone; no ViceNET/Kerosene dependency; uses VISE built-in `npc_director` / `world_nav` / `menu_bridge` |
-| D9 | Content | Authored Luau data tables in `evi_data.luau` (names, tempers, traits, quirks, trades, faiths, factions, districts, newspapers, deeds, life events, interrogation questions) |
-| D10 | Testing | 22 offline tests in 9 files via VISE Mod Test Kit with fake natives + injected runtime hooks; strict static validator |
+| D9 | Content | Authored Luau data tables in `evi_data.luau` (names, tempers, traits, quirks, trades, faiths, crews, districts, local papers, deeds, life events, needs/goals, agendas, hideouts, interrogation questions) |
+| D10 | Testing | 37 offline tests in 19 files via VISE Mod Test Kit with fake natives + injected runtime hooks; strict static validator |
 | D11 | Keys | **F8** toggles debug overlay; **F4** VISE menu for actions; log prefix `[evi]` |
 | D12 | Existing voice reuse | Play GTA VI default ambient contexts on live peds through `PLAY_PED_AMBIENT_SPEECH_NATIVE` + 0x48-byte request; mapping in `Speech.INTERACTIONS`; fallback to hint/overlay text; toggle in F4 menu |
 | D13 | Local voice generation | Scoped, not built: local TTS/voice-cloning + conversion pipeline driven by `voice/manifest.json` and `tools/voice/*.py`; playback via `vise.audio.play_at` with ambient-context fallback; see `docs/voice-acting.md` |
 
 ## Constraints
 
-- Xbox Series `1.0.2.1` only. `enrage_vi.luau` + 8 `lib/evi_*.luau` files (~155 KB total; each script/module well under VISE's 256 KiB per-file cap).
+- Xbox Series `1.0.2.1` only. `enrage_vi.luau` + 9 `lib/evi_*.luau` files (each script/module well under VISE's 256 KiB per-file cap).
 - VISE `enable_luau_watch = true`, `max_scripts = 32`, source/stdlib modules present in `Vodka\scripts\lib`.
 - No native drawing: UI uses `vise.ui.draw_rect/draw_text` in `on_hud`.
 - Mission safety: encounters suppressed/aborted while `vise.story.is_mission_active()` returns true.
@@ -100,9 +103,9 @@ GTA VI-specific changes are allowed only where the platform requires them (VISE 
 | A4 | Escalation across tiers and kindness lowering | Implemented + offline-tested |
 | A5 | Ambush encounter spawns outside mission; cleanup | Runtime flow tested with fake spawn hooks; actual `npc_director` spawn + `TASK_COMBAT_PED` + prompts/companions pending in-game manual test |
 | A6 | Outcomes update record/scar/death propagation | Implemented + offline-tested |
-| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip, camps, mask, wounds, routines, prompts, companions, ambient voice request/mapping, minds/agendas/funerals/wars/territory/squads | **Pass: 36/36 across 18 files**, see `docs/test-report.md`; gap status in `docs/gap-analysis.md` |
+| A7 | Offline tests cover scoring, tiers, encounter eligibility, death propagation, save round-trip + legacy decode, gang hideout operations, mask, wounds, routines, prompts, companions, ambient voice request/mapping, minds/agendas/street memorials/crew wars/turf/squads | **Pass: 37/37 across 19 files**, see `docs/test-report.md`; gap status in `docs/gap-analysis.md` |
 | A8 | Written manual demo checklist | `docs/manual-test-checklist.md` written; manual run pending |
 
 ## Next step
 
-Run `docs/manual-test-checklist.md` in game and report failures/observations. Then choose the next deferred slice (recommended: native interaction prompts + phone newspaper UI, then companion AI for recruits, then holdings/camps).
+Run `docs/manual-test-checklist.md` in game and report failures/observations. Then choose the next deferred slice from `docs/gap-analysis.md` §4 (recommended: street encounter flow + hideout operations with radar blips, then companion vehicle/laid-up depth, then phone news app/street rep).

@@ -1,7 +1,8 @@
 --!strict
--- enRAGE VI domain core: world state, identities, grudges, factions, social
--- propagation, interrogation, telegraphs, recruits, encounters and daily
--- simulation. Pure Luau: no VISE or game calls, fully unit-testable offline.
+-- enRAGE VI domain core: GTA VI-native world state, identities, grudges, crews,
+-- gang hideouts and operations, street memorials, social propagation,
+-- interrogation, burner messages, recruits, encounters and daily simulation.
+-- Pure Luau: no VISE or game calls, fully unit-testable offline.
 
 local Data = require("evi_data")
 local Rng = require("evi_rng")
@@ -358,9 +359,9 @@ function World.new(opts: any?): any
         cooldowns = {},
         recruits = {},
         masked = false,
-        camps = {},
-        camp_order = {},
-        funerals = {},
+        hideouts = {},
+        hideout_order = {},
+        memorials = {},
         stats = {
             records_created = 0,
             deeds_applied = 0,
@@ -381,8 +382,8 @@ function World.new(opts: any?): any
             name = fdef.name,
             home = fdef.home,
             roster = { [1] = {}, [2] = {}, [3] = {}, [4] = {} },
-            supplies = 20,
-            treasury = 100,
+            product = 20,
+            cash = 100,
             relations = rels,
             agenda = Data.AGENDAS[#world.faction_order % #Data.AGENDAS + 1],
         }
@@ -406,8 +407,8 @@ function World.new(opts: any?): any
     local rng = Rng.new(world.rng_state)
     for _, f in ipairs(Data.FACTIONS) do
         local faction = world.factions[f.id]
-        faction.supplies = Rng.int(rng, 20, 45)
-        faction.treasury = Rng.int(rng, 120, 320)
+        faction.product = Rng.int(rng, 20, 45)
+        faction.cash = Rng.int(rng, 120, 320)
         for rank = 1, 4 do
             local target = Data.RANK_TARGETS[rank]
             while #faction.roster[rank] < target do
@@ -434,21 +435,21 @@ function World.new(opts: any?): any
             World.add_relation(world, underboss, captain, "friend", round2(0.5 + Rng.float(rng) * 0.35))
         end
     end
-    -- One faction camp / holding per faction, located in its home district.
+    -- One crew hideout per faction, located in its home district (turf anchor).
     for _, f in ipairs(Data.FACTIONS) do
-        local camp_id = "camp_" .. f.id
-        world.camps[camp_id] = {
-            id = camp_id,
-            name = Data.camp_name(f.home, f.name),
+        local hideout_id = "hideout_" .. f.id
+        world.hideouts[hideout_id] = {
+            id = hideout_id,
+            name = Data.hideout_name(f.home, f.name),
             faction_id = f.id,
             district_id = f.home,
-            supplies = Rng.int(rng, 25, 45),
-            treasury = Rng.int(rng, 100, 250),
-            defenders = Rng.int(rng, 2, 4),
+            product = Rng.int(rng, 25, 45),
+            cash = Rng.int(rng, 100, 250),
+            guards = Rng.int(rng, 2, 4),
             discovered = false,
-            last_raid_day = 0,
+            last_hit_day = 0,
         }
-        world.camp_order[#world.camp_order + 1] = camp_id
+        world.hideout_order[#world.hideout_order + 1] = hideout_id
     end
     world.rng_state = rng.state
     World.publish_newspapers(world, day, rng)
@@ -580,7 +581,7 @@ local function scale_amount(base: number, temper_id: string, scale: number): num
 end
 
 -- ---------------------------------------------------------------------------
--- Wounds / X-ray, routines, disguise, camps
+-- Wounds / X-ray, routines, disguise, hideouts
 -- ---------------------------------------------------------------------------
 
 local function id_hash(id: string): number
@@ -652,113 +653,113 @@ function World.routine_for(record: any, hour: number?): any
     }
 end
 
-function World.get_camp(world: any, camp_id: string?): any?
-    if camp_id == nil then
+function World.get_hideout(world: any, hideout_id: string?): any?
+    if hideout_id == nil then
         return nil
     end
-    return world.camps[camp_id]
+    return world.hideouts[hideout_id]
 end
 
-function World.camp_for_faction(world: any, faction_id: string): any?
-    for _, camp_id in ipairs(world.camp_order or {}) do
-        local camp = world.camps[camp_id]
-        if camp ~= nil and camp.faction_id == faction_id then
-            return camp
+function World.hideout_for_faction(world: any, faction_id: string): any?
+    for _, hideout_id in ipairs(world.hideout_order or {}) do
+        local hideout = world.hideouts[hideout_id]
+        if hideout ~= nil and hideout.faction_id == faction_id then
+            return hideout
         end
     end
     return nil
 end
 
-function World.camp_for_district(world: any, district_id: string): any?
-    for _, camp_id in ipairs(world.camp_order or {}) do
-        local camp = world.camps[camp_id]
-        if camp ~= nil and camp.district_id == district_id then
-            return camp
+function World.hideout_for_district(world: any, district_id: string): any?
+    for _, hideout_id in ipairs(world.hideout_order or {}) do
+        local hideout = world.hideouts[hideout_id]
+        if hideout ~= nil and hideout.district_id == district_id then
+            return hideout
         end
     end
     return nil
 end
 
-function World.reveal_camp(world: any, camp_id: string, day: number?): any?
-    local camp = world.camps[camp_id]
-    if camp == nil then
+function World.reveal_hideout(world: any, hideout_id: string, day: number?): any?
+    local hideout = world.hideouts[hideout_id]
+    if hideout == nil then
         return nil
     end
-    if not camp.discovered then
-        camp.discovered = true
+    if not hideout.discovered then
+        hideout.discovered = true
         local d = day or world.day
-        World.add_chronicle(world, "camp", string.format("You found %s, held by the %s in %s.", camp.name, Data.faction(camp.faction_id).name, Data.district(camp.district_id).name), d)
+        World.add_chronicle(world, "hideout", string.format("You found %s, held by the %s in %s.", hideout.name, Data.faction(hideout.faction_id).name, Data.district(hideout.district_id).name), d)
     end
-    return camp
+    return hideout
 end
 
-function World.raid_camp(world: any, camp_id: string, day: number?): (any?, string?)
-    local camp = world.camps[camp_id]
-    if camp == nil then
-        return nil, "camp_not_found"
+function World.hit_operation(world: any, hideout_id: string, day: number?): (any?, string?)
+    local hideout = world.hideouts[hideout_id]
+    if hideout == nil then
+        return nil, "hideout_not_found"
     end
     local d = day or world.day
-    if camp.last_raid_day == d then
-        return nil, "already_raided_today"
+    if hideout.last_hit_day == d then
+        return nil, "already_hit_today"
     end
-    camp.discovered = true
-    camp.last_raid_day = d
-    local loot_supplies = math.min(camp.supplies, Data.LOOT_SUPPLY_CAP, math.floor(camp.supplies * Data.CAMP_LOOT_FRACTION))
-    local loot_treasury = math.min(camp.treasury, Data.LOOT_TREASURY_CAP, math.floor(camp.treasury * Data.CAMP_LOOT_FRACTION))
-    camp.supplies = math.max(0, camp.supplies - loot_supplies)
-    camp.treasury = math.max(0, camp.treasury - loot_treasury)
-    local faction = world.factions[camp.faction_id]
+    hideout.discovered = true
+    hideout.last_hit_day = d
+    local loot_product = math.min(hideout.product, Data.HIDEOUT_LOOT_PRODUCT_CAP, math.floor(hideout.product * Data.HIDEOUT_LOOT_FRACTION))
+    local loot_cash = math.min(hideout.cash, Data.HIDEOUT_LOOT_CASH_CAP, math.floor(hideout.cash * Data.HIDEOUT_LOOT_FRACTION))
+    hideout.product = math.max(0, hideout.product - loot_product)
+    hideout.cash = math.max(0, hideout.cash - loot_cash)
+    local faction = world.factions[hideout.faction_id]
     if faction ~= nil then
-        faction.supplies = math.max(0, faction.supplies - loot_supplies)
-        faction.treasury = math.max(0, faction.treasury - loot_treasury)
+        faction.product = math.max(0, faction.product - loot_product)
+        faction.cash = math.max(0, faction.cash - loot_cash)
     end
-    local leader = World.faction_leader(world, camp.faction_id)
+    local leader = World.faction_leader(world, hideout.faction_id)
     local deed_event: any = nil
     if leader ~= nil then
-        deed_event = World.apply_deed(world, { kind = "robbery", target_id = leader.id, day = d, scale = 1.5, note = "camp raid" })
+        deed_event = World.apply_deed(world, { kind = "robbery", target_id = leader.id, day = d, scale = 1.5, note = "hideout hit" })
     end
-    local fname = Data.faction(camp.faction_id).name
-    local dname = Data.district(camp.district_id).name
-    World.add_chronicle(world, "raid", string.format("You raided %s in %s: %d supplies and $%d taken from the %s.", camp.name, dname, loot_supplies, loot_treasury, fname), d)
-    World.add_news(world, camp.district_id, string.format("Break-in at %s", camp.name), string.format("Thieves cleaned out %d crates and about $%d from the %s's %s compound in %s. No arrests have been made.", loot_supplies, loot_treasury, fname, Data.camp_name(camp.district_id, fname), dname), d)
+    local fname = Data.faction(hideout.faction_id).name
+    local dname = Data.district(hideout.district_id).name
+    World.add_chronicle(world, "operation", string.format("You hit %s in %s: %d product and $%d taken from the %s.", hideout.name, dname, loot_product, loot_cash, fname), d)
+    World.add_news(world, hideout.district_id, string.format("Stash house hit at %s", hideout.name), string.format("Thieves cleaned out %d units of product and about $%d from the %s's %s in %s. No arrests have been made.", loot_product, loot_cash, fname, hideout.name, dname), d)
     return {
-        type = "camp_raid",
-        camp_id = camp.id,
-        camp_name = camp.name,
-        faction_id = camp.faction_id,
-        district_id = camp.district_id,
-        loot_supplies = loot_supplies,
-        loot_treasury = loot_treasury,
+        type = "operation_hit",
+        hideout_id = hideout.id,
+        hideout_name = hideout.name,
+        faction_id = hideout.faction_id,
+        district_id = hideout.district_id,
+        loot_product = loot_product,
+        loot_cash = loot_cash,
         record_id = if leader ~= nil then leader.id else nil,
         record_name = if leader ~= nil then leader.name else nil,
         deed = deed_event,
     }, nil
 end
 
-function World.capture_camp(world: any, camp_id: string, new_faction_id: string, day: number?): any?
-    local camp = world.camps[camp_id]
-    if camp == nil or world.factions[new_faction_id] == nil then
+function World.capture_hideout(world: any, hideout_id: string, new_faction_id: string, day: number?): any?
+    local hideout = world.hideouts[hideout_id]
+    if hideout == nil or world.factions[new_faction_id] == nil then
         return nil
     end
-    local old_faction_id = camp.faction_id
+    local old_faction_id = hideout.faction_id
     if old_faction_id == new_faction_id then
         return nil
     end
     local d = day or world.day
-    camp.faction_id = new_faction_id
-    camp.discovered = false
+    hideout.faction_id = new_faction_id
+    hideout.discovered = false
     local old_name = Data.faction(old_faction_id).name
     local new_name = Data.faction(new_faction_id).name
-    local dname = Data.district(camp.district_id).name
-    World.add_chronicle(world, "war", string.format("The %s seized %s in %s from the %s.", new_name, camp.name, dname, old_name), d)
-    World.add_news(world, camp.district_id, string.format("%s seizes %s", new_name, camp.name), string.format("The %s have taken control of %s in %s from the %s after a violent power struggle.", new_name, camp.name, dname, old_name), d)
+    local dname = Data.district(hideout.district_id).name
+    World.add_chronicle(world, "war", string.format("The %s seized %s in %s from the %s.", new_name, hideout.name, dname, old_name), d)
+    World.add_news(world, hideout.district_id, string.format("%s seizes %s", new_name, hideout.name), string.format("The %s have taken control of %s in %s from the %s after a violent power struggle.", new_name, hideout.name, dname, old_name), d)
     return {
-        type = "camp_captured",
-        camp_id = camp.id,
-        camp_name = camp.name,
+        type = "hideout_seized",
+        hideout_id = hideout.id,
+        hideout_name = hideout.name,
         from_faction_id = old_faction_id,
         to_faction_id = new_faction_id,
-        district_id = camp.district_id,
+        district_id = hideout.district_id,
     }
 end
 
@@ -947,14 +948,14 @@ function World.kill_record(world: any, id: string, cause: string, day: number?):
     World.add_chronicle(world, "death", string.format("%s was killed in %s, %s.", rec.name, district.name, cause_text), d, id)
     World.add_news(world, rec.district_id, string.format("%s killed in %s", rec.name, district.name), string.format("%s, a %s %s, was found dead %s. The %s has not commented.", rec.name, rec.temper, rec.trade, cause_text, Data.faction(faction_id).name), d)
 
-    -- Schedule a funeral procession for the next day.
-    local funerals = world.funerals
-    if funerals == nil then
-        funerals = {}
-        world.funerals = funerals
+    -- Schedule a street memorial for the next day.
+    local memorials = world.memorials
+    if memorials == nil then
+        memorials = {}
+        world.memorials = memorials
     end
-    funerals[#funerals + 1] = {
-        id = "f_" .. id .. "_" .. tostring(d),
+    memorials[#memorials + 1] = {
+        id = "m_" .. id .. "_" .. tostring(d),
         record_id = id,
         record_name = rec.name,
         district_id = rec.district_id,
@@ -962,8 +963,8 @@ function World.kill_record(world: any, id: string, cause: string, day: number?):
         day = d + 1,
         done = false,
     }
-    while #funerals > Data.MAX_FUNERALS do
-        table.remove(funerals, 1)
+    while #memorials > Data.MAX_MEMORIALS do
+        table.remove(memorials, 1)
     end
 
     -- Social propagation: kin and friends inherit part of the grudge.
@@ -998,7 +999,7 @@ function World.kill_record(world: any, id: string, cause: string, day: number?):
 end
 
 -- ---------------------------------------------------------------------------
--- Interrogation, telegrams and recruits
+-- Interrogation, messages and recruits
 -- ---------------------------------------------------------------------------
 
 function World.interrogate(world: any, target_id: string, question_id: string, day: number?): (any?, string?)
@@ -1019,8 +1020,8 @@ function World.interrogate(world: any, target_id: string, question_id: string, d
         else
             text = "There is no leader. Not today."
         end
-    elseif question_id == "supplies" then
-        text = string.format("The %s keeps %d crates in %s and %d dollars in the treasury.", fdef.name, faction.supplies, Data.district(fdef.home).name, faction.treasury)
+    elseif question_id == "stash" then
+        text = string.format("The %s moves %d units of product through %s and keeps about $%d in cash.", fdef.name, faction.product, Data.district(fdef.home).name, faction.cash)
     elseif question_id == "plans" then
         local targets: { string } = {}
         for _, other_id in ipairs(world.faction_order) do
@@ -1061,7 +1062,7 @@ function World.interrogate(world: any, target_id: string, question_id: string, d
     }, nil
 end
 
-function World.send_telegraph(world: any, target_id: string, action: string, day: number?): (any?, string?)
+function World.send_message(world: any, target_id: string, action: string, day: number?): (any?, string?)
     local rec = world.records[target_id]
     if rec == nil or rec.status ~= "alive" then
         return nil, "target_unavailable"
@@ -1085,8 +1086,8 @@ function World.send_telegraph(world: any, target_id: string, action: string, day
     else
         rec.truce_until_day = 0
     end
-    World.add_chronicle(world, "telegraph", string.format("You sent a telegram to %s (%s).", rec.name, action), d, rec.id)
-    return { type = "telegraph", action = action, record_id = rec.id, record_name = rec.name, event = ev, hate = rec.hate }, nil
+    World.add_chronicle(world, "message", string.format("You sent a message to %s (%s).", rec.name, action), d, rec.id)
+    return { type = "message", action = action, record_id = rec.id, record_name = rec.name, event = ev, hate = rec.hate }, nil
 end
 
 function World.recruit_record(world: any, target_id: string, day: number?): (any?, string?)
@@ -1285,9 +1286,9 @@ end
 
 function World.faction_territory(world: any, faction_id: string): number
     local n = 0
-    for _, camp_id in ipairs(world.camp_order or {}) do
-        local camp = world.camps[camp_id]
-        if camp ~= nil and camp.faction_id == faction_id then
+    for _, hideout_id in ipairs(world.hideout_order or {}) do
+        local hideout = world.hideouts[hideout_id]
+        if hideout ~= nil and hideout.faction_id == faction_id then
             n += 1
         end
     end
@@ -1376,20 +1377,20 @@ function World.advance_day(world: any, target_day: number?): { any }
         end
     end
 
-    -- 2. Faction economy, camps and wars.
+    -- 2. Faction economy, hideouts and wars.
     for i = 1, #world.faction_order do
         local fid = world.faction_order[i]
         local f = world.factions[fid]
-        f.supplies = clamp(f.supplies + Rng.int(rng, 1, 4), 0, 250)
-        f.treasury = clamp(f.treasury + Rng.int(rng, 10, 35), 0, 5000)
+        f.product = clamp(f.product + Rng.int(rng, 1, 4), 0, 250)
+        f.cash = clamp(f.cash + Rng.int(rng, 10, 35), 0, 5000)
         -- Agenda shapes daily growth.
         if f.agenda == "money" then
-            f.treasury = clamp(f.treasury + Rng.int(rng, 20, 50), 0, 5000)
-            f.supplies = clamp(f.supplies + Rng.int(rng, 1, 3), 0, 250)
+            f.cash = clamp(f.cash + Rng.int(rng, 20, 50), 0, 5000)
+            f.product = clamp(f.product + Rng.int(rng, 1, 3), 0, 250)
         elseif f.agenda == "hold" then
-            f.supplies = clamp(f.supplies + Rng.int(rng, 2, 5), 0, 250)
+            f.product = clamp(f.product + Rng.int(rng, 2, 5), 0, 250)
         elseif f.agenda == "expand" or f.agenda == "revenge" then
-            f.supplies = clamp(f.supplies + Rng.int(rng, 1, 3), 0, 250)
+            f.product = clamp(f.product + Rng.int(rng, 1, 3), 0, 250)
         end
         for j = i + 1, #world.faction_order do
             local oid = world.faction_order[j]
@@ -1424,8 +1425,8 @@ function World.advance_day(world: any, target_day: number?): { any }
                         World.add_chronicle(world, "war", string.format("Skirmish: the %s hit the %s. %s was killed.", Data.faction(aggressor_id).name, Data.faction(defender_id).name, victim_name), day, victim_id)
                         World.add_news(world, victim_district, string.format("Gang war claims %s", victim_name), string.format("A skirmish between the %s and the %s left %s dead in %s.", Data.faction(aggressor_id).name, Data.faction(defender_id).name, victim_name, Data.district(victim_district).name), day)
                         events[#events + 1] = { type = "war_skirmish", aggressor = aggressor_id, defender = defender_id, record_id = victim_id, record_name = victim_name, death = death }
-                        local defender_camp = World.camp_for_faction(world, defender_id)
-                        if defender_camp ~= nil then
+                        local defender_hideout = World.hideout_for_faction(world, defender_id)
+                        if defender_hideout ~= nil then
                             local capture_chance = 0.15
                             if world.factions[aggressor_id].agenda == "expand" then
                                 capture_chance = 0.45
@@ -1433,7 +1434,7 @@ function World.advance_day(world: any, target_day: number?): { any }
                                 capture_chance = 0.25
                             end
                             if Rng.chance(rng, capture_chance) then
-                                local captured = World.capture_camp(world, defender_camp.id, aggressor_id, day)
+                                local captured = World.capture_hideout(world, defender_hideout.id, aggressor_id, day)
                                 if captured ~= nil then
                                     events[#events + 1] = captured
                                 end
@@ -1451,31 +1452,31 @@ function World.advance_day(world: any, target_day: number?): { any }
         end
     end
 
-    for _, camp_id in ipairs(world.camp_order or {}) do
-        local camp = world.camps[camp_id]
-        if camp ~= nil then
-            camp.supplies = clamp(camp.supplies + Rng.int(rng, 0, 2), 0, 150)
-            camp.treasury = clamp(camp.treasury + Rng.int(rng, 5, 20), 0, 3000)
-            local owner = world.factions[camp.faction_id]
+    for _, hideout_id in ipairs(world.hideout_order or {}) do
+        local hideout = world.hideouts[hideout_id]
+        if hideout ~= nil then
+            hideout.product = clamp(hideout.product + Rng.int(rng, 0, 2), 0, 150)
+            hideout.cash = clamp(hideout.cash + Rng.int(rng, 5, 20), 0, 3000)
+            local owner = world.factions[hideout.faction_id]
             if owner ~= nil and owner.agenda == "hold" then
-                camp.supplies = clamp(camp.supplies + 1, 0, 150)
+                hideout.product = clamp(hideout.product + 1, 0, 150)
             end
         end
     end
 
-    -- 3. Funerals and processions for the dead.
-    for _, funeral in ipairs(world.funerals or {}) do
-        if not funeral.done and day >= (funeral.day or 0) then
-            funeral.done = true
-            local dname = Data.district(funeral.district_id).name
-            local fname = Data.faction(funeral.faction_id).name
-            World.add_chronicle(world, "funeral", string.format("A funeral procession for %s filled the streets of %s.", funeral.record_name, dname), day, funeral.record_id)
-            World.add_news(world, funeral.district_id, string.format("Procession honors %s", funeral.record_name), string.format("Mourners from the %s followed the casket of %s through %s today.", fname, funeral.record_name, dname), day)
+    -- 3. Street memorials and candlelight vigils for the dead.
+    for _, memorial in ipairs(world.memorials or {}) do
+        if not memorial.done and day >= (memorial.day or 0) then
+            memorial.done = true
+            local dname = Data.district(memorial.district_id).name
+            local fname = Data.faction(memorial.faction_id).name
+            World.add_chronicle(world, "memorial", string.format("A candlelight memorial for %s drew a crowd on the streets of %s.", memorial.record_name, dname), day, memorial.record_id)
+            World.add_news(world, memorial.district_id, string.format("Street memorial honors %s", memorial.record_name), string.format("Friends and crewmates from the %s lit candles for %s in %s today.", fname, memorial.record_name, dname), day)
             events[#events + 1] = {
-                type = "funeral",
-                record_id = funeral.record_id,
-                record_name = funeral.record_name,
-                district_id = funeral.district_id,
+                type = "memorial",
+                record_id = memorial.record_id,
+                record_name = memorial.record_name,
+                district_id = memorial.district_id,
                 day = day,
             }
         end

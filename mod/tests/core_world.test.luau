@@ -23,7 +23,7 @@ T.test("daily simulation cools grudges, grows economies, runs wars and publishes
     target.temper = "Drifter"
     target.hate = 40
     target.last_deed_day = 0
-    local supplies_before = w.factions["vice_beach_crew"].supplies
+    local product_before = w.factions["vice_beach_crew"].product
     local events = World.add_days(w, 12)
     T.equal(w.day, 13)
     T.truthy(#events >= 12)
@@ -31,8 +31,8 @@ T.test("daily simulation cools grudges, grows economies, runs wars and publishes
     T.truthy(target.hate < 40)
     -- Faction economies grow.
     local f = w.factions["vice_beach_crew"]
-    T.truthy(f.supplies >= supplies_before)
-    T.truthy(f.treasury > 100)
+    T.truthy(f.product >= product_before)
+    T.truthy(f.cash > 100)
     -- Every district has a current newspaper with at least one article.
     for _, d in ipairs(Data.DISTRICTS) do
         local paper = w.newspapers[d.id]

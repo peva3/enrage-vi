@@ -58,9 +58,9 @@ Added in `mod/lib/evi_speech.luau` + `mod/lib/evi_runtime.luau`:
 | Interrogation prompt pressed / Interrogate action on a tracked or active ped | `taunt` | nemesis |
 | `SPARE & RECRUIT` prompt pressed / Recruit action on active nemesis | `thanks` (`0x697B520F`) | nemesis (before cleanup) |
 | Recruit called as companion | `greet_friendly` (`0x9123729A`) | companion ped |
-| Kindness deed / payoff telegram | `thanks` | target ped if live |
-| Threatening telegram | `taunt` | target ped if live |
-| Peace telegram | `thanks` | target ped if live |
+| Kindness deed / payoff message | `thanks` | target ped if live |
+| Threatening message | `taunt` | target ped if live |
+| Peace message | `thanks` | target ped if live |
 | Nemesis survives / escapes / player dies in an encounter | `taunt` (or `player_died`) | surviving nemesis before cleanup |
 
 - VISE Menu adds **Toggle NPC voice reuse** (on by default); F8 debug line shows `Speech: on/off`; runtime logs `speech: <kind> -> <context>`.
@@ -71,11 +71,11 @@ Added in `mod/lib/evi_speech.luau` + `mod/lib/evi_runtime.luau`:
 
 Ambient contexts are **short barks**, not conversational lines. They boost feel but cannot deliver:
 
-- Full-sentence **interrogation answers** (leaders, supplies, plans, grudge details).
+- Full-sentence **interrogation answers** (leaders, stash, plans, grudge and need details).
 - **Recruit oath / spare dialogue**, surrender lines, or a nemesis recognizing the player by history.
-- **Death / last words**, funeral or newspaper narration.
+- **Death / last words**, street-memorial or local-news narration.
 - Individual **named-character** voice identity for generated records (names, tempers, backstories are ours; the voice is whatever ambient bank the spawned model has).
-- Negotiation lines for telegrams beyond what `taunt` / `thanks` imply.
+- Negotiation lines for burner messages beyond what `taunt` / `thanks` imply.
 - Non-default/high contexts refused by `PLAY_PED_AMBIENT_SPEECH_NATIVE`; scripted conversation playback is not a script-callable native path.
 
 These are the gaps the local generation pipeline below is for.
@@ -156,6 +156,6 @@ mod/lib/evi_voice.luau           future custom-clip resolver/player
 ### 4.4 Open choices for the user
 
 1. Preferred local model family and hardware budget (GPU VRAM) for voice cloning/conversion.
-2. Which gap to fill first — recommended: interrogation answers (`leader/supplies/plans/grudge`) and spare/recruit lines, since those are unique to enRAGE.
+2. Which gap to fill first - recommended: interrogation answers (`leader/stash/plans/grudge/need`) and spare/recruit lines, since those are unique to enRAGE.
 3. Whether generated clips belong in a separate voice-pack repo/source rather than the main mod repository (size + provenance).
 4. Whether to keep ambient-context reuse as the default for barks and only generate the conversational gaps (recommended: yes).

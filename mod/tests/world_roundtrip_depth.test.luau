@@ -1,7 +1,7 @@
 local T = require("vise_test")
 local World = require("evi_world")
 
-T.test("codec round trips needs/stress/goals, agendas, funerals and encounter squad", function()
+T.test("codec round trips needs/stress/goals, agendas, memorials and encounter squad", function()
     local w = World.new({ seed = 4242, day = 1 })
     local fid = "vice_beach_crew"
     local rec = w.records[w.factions[fid].roster[4][1]]
@@ -24,9 +24,9 @@ T.test("codec round trips needs/stress/goals, agendas, funerals and encounter sq
     T.equal(drec.stress, rec.stress)
     T.equal(decoded.factions[fid].agenda, w.factions[fid].agenda)
     T.equal(decoded.factions[fid].relations["ambrosia_riders"], -75)
-    T.equal(#decoded.funerals, #w.funerals)
-    T.equal(decoded.funerals[#decoded.funerals].record_id, victim.id)
-    T.equal(decoded.funerals[#decoded.funerals].done, w.funerals[#w.funerals].done)
+    T.equal(#decoded.memorials, #w.memorials)
+    T.equal(decoded.memorials[#decoded.memorials].record_id, victim.id)
+    T.equal(decoded.memorials[#decoded.memorials].done, w.memorials[#w.memorials].done)
     T.truthy(decoded.active_encounter ~= nil)
     T.equal(#decoded.active_encounter.ally_ids, #enc.ally_ids)
     T.equal(decoded.active_encounter.ally_ids[1], enc.ally_ids[1])

@@ -73,12 +73,12 @@ T.test("native prompts cycle interrogation questions and spare-recruit a weakene
     local joined = table.concat(rt.logs, "\n")
     T.truthy(string.find(joined, "INTERROGATION " .. rec.name .. " [leader]", 1, true) ~= nil)
     T.truthy(#hints >= 1)
-    -- Second press cycles to supplies.
+    -- Second press cycles to the stash question.
     prompt_state.press = true
     rt:tick(0.1)
     prompt_state.press = false
     joined = table.concat(rt.logs, "\n")
-    T.truthy(string.find(joined, "[supplies]", 1, true) ~= nil)
+    T.truthy(string.find(joined, "[stash]", 1, true) ~= nil)
     -- Still one active encounter and the prompt is unchanged.
     T.truthy(rt.world.active_encounter ~= nil)
     T.equal(prompt_state.active.text, "INTERROGATE " .. string.upper(rec.name))

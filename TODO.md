@@ -12,17 +12,17 @@
 | 1 | ✅ | Private repository `enrage-vi` with mod-only contents (game, VODKA, Anchor, research excluded) |
 | 2 | ✅ | Scoping docs: full enRAGE remake guiding principle, implemented tier list, acceptance status |
 | 3 | ✅ | Install VISE v0.9.1 into `C:\Games\GTA-VI\Vodka` (doctor healthy) and deploy mod scripts |
-| 4 | ✅ | Pure core: identity, tempers, traits, backstories, grudges/tiers, cooling, deeds, factions/hierarchy/succession, economy, wars, social relations/death propagation, interrogation, telegraphs, recruits, encounters, newspapers, chronicle, daily tick |
-| 5 | ✅ | Compact codec `EVIW1` + chunked story-save persistence + `vise.storage` fallback |
+| 4 | ✅ | Pure core: identity, tempers, traits, backstories, grudges/tiers, cooling, deeds, crews/hierarchy/succession, economy, wars, social relations/death propagation, interrogation, burner messages, recruits, encounters, local news, chronicle, daily tick |
+| 5 | ✅ | Compact codec (`EVIW2` schema 2, legacy `EVIW1` decode) + chunked story-save persistence + `vise.storage` fallback |
 | 6 | ✅ | VISE Luau runtime: ped tracking/adoption, ambush spawn/combat/outcomes, mission gate, day rollover, F8 HUD, F4 menu actions, logs |
 | 7 | ✅ | 22 offline tests across 9 files (initial POC) |
 | 8 | ✅ | Package + install scripts; deployed to local VODKA scripts folder |
-| 9 | ✅ | **Expanded core:** camps/holdings (reveal, raid, loot, leader grudge, war capture), mask/disguise rule, X-ray wounds, deterministic routines, spare-in-encounter recruit |
+| 9 | ✅ | **Expanded core:** gang hideouts/operations (reveal, hit for product and cash, leader grudge, war seizure), mask/disguise rule, trauma/X-ray wounds, deterministic routines, spare-in-encounter recruit |
 | 10 | ✅ | **Expanded runtime:** native `prompt_helpers` prompt (interrogate cycling / spare & recruit at low health), in-world `debug_draw` name tags, recruit companions via ped group membership, native hint box (`game_ui.hint`), overlay reader panels for newspaper/chronicle/hierarchy/X-ray/routine, 8 new menu actions |
 | 11 | ✅ | Expanded tests: 28 passed across 13 files; static validator 0 errors / 0 warnings; package + deploy refreshed |
 | 12 | ✅ | **Existing NPC voice reuse:** `evi_speech.luau` contexts + 0x48-byte request builder, runtime `_speak` on ambush/interrogation/spare/assault/kindness/companion/survival, F4 toggle, F8 speech state; `docs/voice-acting.md` research + local generation scope; tests → 31 passed across 15 files |
-| 13 | ✅ | **Depth pass:** needs/stress/goals + `need` interrogation question; faction agendas shaping economy/strike/capture; funerals/processions next day; war declarations + territory; encounter squads by hate tier spawned/voiced/cleaned in runtime; codec updates; gap analysis in `docs/gap-analysis.md`; tests → 36 passed across 18 files |
-| 14 | 🔄 | Manual in-game run of `docs/manual-test-checklist.md` on VODKA including voice checks V1–V9 and squad/funeral/agenda checks (pending user; agent cannot observe live game) |
+| 13 | ✅ | **Depth pass + GTA VI-native adaptation:** needs/stress/goals + `need` interrogation question; crew agendas shaping product/cash/strike/hideout seizure; street memorials next day; crew war declarations + turf; encounter squads by hate tier spawned/voiced/cleaned in runtime; camps -> gang hideouts, supplies/treasury -> product/cash, funerals -> street memorials, telegraphs -> burner messages; codec `EVIW2` schema 2 with legacy `EVIW1` decode; GTA VI-native gap analysis in `docs/gap-analysis.md`; tests → 37 passed across 19 files |
+| 14 | 🔄 | Manual in-game run of `docs/manual-test-checklist.md` on VODKA including voice checks V1–V9 and hideout/street-memorial/agenda/squad checks (pending user; agent cannot observe live game) |
 | 15 | ⬜ | Triage in-game findings, tune native prompt/name-tag/companion/speech/squad/spawn/damage/save-blob behaviour |
 
 ## Completed Sprints
@@ -31,8 +31,9 @@
 |--------|--------|-------------|
 | 0 | ✅ | Private repo + scoping package (2026-12-19) |
 | 1 | ✅ | POC implementation, offline verification, package, local VODKA/VISE deployment (2026-12-19) |
-| 2 | ✅ | Expanded build: camps, disguise, wounds, routines, native prompts, name tags, companions, hints, reader panels (2026-12-19) |
+| 2 | ✅ | Expanded build: gang hideouts/operations, disguise, wounds, routines, native prompts, name tags, companions, hints, reader panels (2026-12-19) |
 | 3 | ✅ | Ambient NPC voice reuse + voice-acting research/scope (`docs/voice-acting.md`), 31/31 tests (2026-12-19) |
+| 4 | ✅ | Depth pass + GTA VI-native adaptation: needs/stress/goals, crew agendas, street memorials, war declarations + turf, squads, EVIW2 codec + legacy decode, gap analysis reframed to GTA VI mechanics, 37/37 tests (2026-12-19) |
 
 ## Voice generation backlog (scoped in `docs/voice-acting.md`; not built yet)
 
@@ -47,13 +48,15 @@
 
 | # | Status | Description |
 |---|--------|-------------|
-| N1 | ⬜ | Richer encounter flow: standoff dialogue beat, surrender/hold-up choice, nerve/morale, fistfight-only mode, aftermath loot |
-| N2 | ⬜ | Companion depth: enter vehicles, laid-up timer below 30% health, send-home/call-back, companion voice barks |
-| N3 | ⬜ | Camps as physical places with defenders/assault sequence, stash spots, supply wagons, camp blips on map, train robberies/checkpoints |
-| N4 | ⬜ | Ped-level routine presence at spots, multiple witnesses/recognition, greet/taunt deeds via interaction target natives, town reputation numbers |
-| N5 | ⬜ | Rendered X-ray/bullet-camera and permanent crippling effects beyond wound records/panel; in-engine custom speech/lip-sync RE |
-| N6 | ⬜ | Map blips / war HUD, iFruit phone newspaper app, settings/INI or JSON content overrides, localisation, end-user packaging |
+| N1 | ⬜ | Street encounter flow: standoff dialogue beat, shakedown/hold-up, surrender, nerve/morale, fistfight-only mode, aftermath loot |
+| N2 | ⬜ | Companion depth ("roll with me"): enter vehicles/ride shotgun, laid-up timer below 30% health, call/send-home via phone, companion voice barks |
+| N3 | ⬜ | Hideout operations as physical places: guards at hideout coordinates, safe/stash objective, multi-step hit, daily stash spots, timed contraband runs (cargo truck, boat, armored van), road checkpoints, radar blips |
+| N4 | ⬜ | District life + recognition: ped-level routine presence at bars/clubs/gyms/marinas/motels/workplaces, multiple witnesses, greet/taunt deeds via interaction target natives, per-district street rep/heat numbers |
+| N5 | ⬜ | Optional trauma/kill-cam and body-part injury debuffs beyond wound records/panel; in-engine custom speech/lip-sync RE |
+| N6 | ⬜ | Radar blips + turf/operation HUD, iFruit phone news app, settings/content overrides, radio/social feed integration, localisation, end-user packaging |
 | N7 | ⬜ | Local voice generation pipeline V1–V4 per `docs/voice-acting.md` |
+
+**Not GTA-native (dropped from backlog):** camping/camp upkeep, trains, stagecoaches, wagons, horse care, frontier towns/saloons/sheriffs, wilderness natural spots, chapter/era/epilogue transitions, RDR2-style night shelling. See `docs/gap-analysis.md` §1.
 
 ## Notes
 - Architecture decisions live in `docs/adr/` (ADR-0001 stack accepted; ADR-0002 record-first identity accepted).

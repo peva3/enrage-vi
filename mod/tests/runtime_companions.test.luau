@@ -111,7 +111,7 @@ T.test("companions spawn/dismiss, name tags draw and hide, and expanded actions 
     T.equal(next(rt.companions), nil)
     T.equal(companion_spawns, 2)
 
-    -- Expanded actions: mask, x-ray, locate routine, raid local camp.
+    -- Expanded actions: mask, x-ray, locate routine, hit local gang hideout.
     rt:queue_action("toggle_mask")
     rt:tick(0.1)
     T.equal(rt.world.masked, true)
@@ -119,17 +119,17 @@ T.test("companions spawn/dismiss, name tags draw and hide, and expanded actions 
     rt:tick(0.1)
     rt:queue_action("locate")
     rt:tick(0.1)
-    local camp = World.camp_for_district(rt.world, "vice_beach")
-    T.truthy(camp ~= nil)
-    local cs_before = camp.supplies
-    rt:queue_action("raid_camp")
+    local hideout = World.hideout_for_district(rt.world, "vice_beach")
+    T.truthy(hideout ~= nil)
+    local hp_before = hideout.product
+    rt:queue_action("hit_operation")
     rt:tick(0.1)
-    T.equal(camp.last_raid_day, rt.world.day)
-    T.truthy(camp.supplies <= cs_before)
+    T.equal(hideout.last_hit_day, rt.world.day)
+    T.truthy(hideout.product <= hp_before)
     local joined = table.concat(rt.logs, "\n")
     T.truthy(string.find(joined, "XRAY ", 1, true) ~= nil)
     T.truthy(string.find(joined, "ROUTINE ", 1, true) ~= nil)
-    T.truthy(string.find(joined, "RAID ", 1, true) ~= nil)
+    T.truthy(string.find(joined, "HIT ", 1, true) ~= nil)
     T.truthy(#hints >= 1)
     T.truthy(string.find(joined, "mask: true", 1, true) ~= nil)
 

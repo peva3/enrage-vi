@@ -75,7 +75,7 @@ T.test("runtime tracks nearest ped, adopts on damage, persists and reloads", fun
     T.truthy(string.find(table.concat(rt2.logs, "\n"), "loaded world", 1, true) ~= nil)
 end)
 
-T.test("runtime actions add deeds and run interrogation, telegraph, recruit, day tick and reset", function()
+T.test("runtime actions add deeds and run interrogation, message, recruit, day tick and reset", function()
     local w = World.new({ seed = 4321, day = 1 })
     local fid = "little_haiti_syndicate"
     local f = w.factions[fid]
@@ -111,12 +111,12 @@ T.test("runtime actions add deeds and run interrogation, telegraph, recruit, day
     T.truthy(string.find(joined, "INTERROGATION", 1, true) ~= nil)
     T.truthy(string.find(joined, "Little Haiti Syndicate", 1, true) ~= nil)
 
-    rt:queue_action("telegraph_peace")
+    rt:queue_action("message_peace")
     rt:tick(0.1)
     T.truthy(rec.hate < 25)
     T.truthy(rec.truce_until_day > rt.world.day)
 
-    rt:queue_action("telegraph_threat")
+    rt:queue_action("message_threaten")
     rt:tick(0.1)
     T.truthy(rec.hate >= 25)
 

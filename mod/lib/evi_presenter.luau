@@ -80,18 +80,18 @@ function Presenter.toast_for_event(ev: any, world: any?): string?
         return string.format("%s slipped away.", ev.record_name or "Your nemesis")
     elseif t == "war_skirmish" then
         return string.format("Gang war: %s was killed.", ev.record_name or "A soldier")
-    elseif t == "camp_raid" then
-        return string.format("Raided %s: +%d supplies, +$%d.", ev.camp_name or "camp", ev.loot_supplies or 0, ev.loot_treasury or 0)
-    elseif t == "camp_captured" then
-        return string.format("%s seized %s.", Data.faction(ev.to_faction_id or "").name, ev.camp_name or "a camp")
-    elseif t == "funeral" then
-        return string.format("Funeral procession for %s in %s.", ev.record_name or "a fallen soul", Data.district(ev.district_id).name)
+    elseif t == "operation_hit" then
+        return string.format("Hit %s: +%d product, +$%d.", ev.hideout_name or "a hideout", ev.loot_product or 0, ev.loot_cash or 0)
+    elseif t == "hideout_seized" then
+        return string.format("%s took over %s.", Data.faction(ev.to_faction_id or "").name, ev.hideout_name or "a hideout")
+    elseif t == "memorial" then
+        return string.format("Street memorial for %s in %s.", ev.record_name or "a fallen local", Data.district(ev.district_id).name)
     elseif t == "war_declared" then
         return ev.text or "War declared."
     elseif t == "recruit" then
-        return string.format("%s rides with you now.", ev.record_name or "A new recruit")
-    elseif t == "telegraph" then
-        return string.format("Telegram sent to %s (%s).", ev.record_name or "nemesis", tostring(ev.action))
+        return string.format("%s rolls with you now.", ev.record_name or "A new recruit")
+    elseif t == "message" then
+        return string.format("Message sent to %s (%s).", ev.record_name or "nemesis", tostring(ev.action))
     elseif t == "interrogation" then
         return string.format("%s: %s", ev.record_name or "Suspect", ev.text or "")
     elseif t == "day_advanced" then
@@ -161,13 +161,13 @@ function Presenter.hierarchy_lines(world: any): { string }
             end
         end
         lines[#lines + 1] = string.format(
-            "%s  |  agenda %s  |  territory %d/%d  |  supplies %d  |  $%d%s",
+            "%s  |  agenda %s  |  turf %d/%d  |  product %d  |  $%d%s",
             f.name,
             f.agenda or "expand",
             World.faction_territory(world, fid),
-            #(world.camp_order or {}),
-            f.supplies,
-            f.treasury,
+            #(world.hideout_order or {}),
+            f.product,
+            f.cash,
             if #wars > 0 then "  |  WAR: " .. table.concat(wars, ", ") else ""
         )
         for rank = 1, 4 do
@@ -238,22 +238,22 @@ function Presenter.debug_lines(world: any, ctx: any?): { string }
     if c.mission_active then
         lines[#lines + 1] = "MISSION ACTIVE - encounters paused"
     end
-    local camps_total = #(world.camp_order or {})
-    local camps_found = 0
-    for _, cid in ipairs(world.camp_order or {}) do
-        local camp = world.camps[cid]
-        if camp ~= nil and camp.discovered then
-            camps_found += 1
+    local hideouts_total = #(world.hideout_order or {})
+    local hideouts_found = 0
+    for _, cid in ipairs(world.hideout_order or {}) do
+        local hideout = world.hideouts[cid]
+        if hideout ~= nil and hideout.discovered then
+            hideouts_found += 1
         end
     end
     lines[#lines + 1] = string.format(
-        "Mask: %s | Speech: %s | Recruits: %d | Companions: %d | Camps found: %d/%d%s",
+        "Mask: %s | Speech: %s | Recruits: %d | Companions: %d | Hideouts found: %d/%d%s",
         if world.masked then "ON" else "off",
         if c.speech_enabled == false then "off" else "on",
         #(world.recruits or {}),
         c.companions or 0,
-        camps_found,
-        camps_total,
+        hideouts_found,
+        hideouts_total,
         if c.prompt_text ~= nil and c.prompt_text ~= "" then " | Prompt: " .. tostring(c.prompt_text) else ""
     )
     if world.active_encounter ~= nil then
@@ -298,13 +298,13 @@ function Presenter.faction_lines(world: any): { string }
             end
         end
         lines[#lines + 1] = string.format(
-            "%s | agenda %s | territory %d | leader %s | supplies %d | $%d%s",
+            "%s | agenda %s | turf %d | leader %s | product %d | $%d%s",
             f.name,
             f.agenda or "expand",
             World.faction_territory(world, fid),
             if leader ~= nil then leader.name else "(vacant)",
-            f.supplies,
-            f.treasury,
+            f.product,
+            f.cash,
             if #wars > 0 then " | at war with " .. table.concat(wars, ", ") else ""
         )
     end

@@ -6,7 +6,11 @@
 local Data = require("evi_data")
 
 local Codec = {}
-Codec.MAGIC = "EVIW1"
+-- EVIW2 is the GTA-native world format: gang hideouts (product/cash/guards),
+-- street memorials, crew agendas and encounter squads. EVIW1 saves are still
+-- decoded for compatibility and re-encoded as EVIW2.
+Codec.MAGIC = "EVIW2"
+Codec.LEGACY_MAGIC = "EVIW1"
 Codec.STAT_KEYS = {
     "records_created",
     "deeds_applied",
@@ -95,7 +99,7 @@ function Codec.encode(world: any): string
         lines[#lines + 1] = table.concat(parts, "|")
     end
 
-    add("META", world.schema_version or 1, world.rng_state or 1, world.day or 1, world.next_id or 1, bool_num(world.masked))
+    add("META", world.schema_version or Data.SCHEMA_VERSION, world.rng_state or 1, world.day or 1, world.next_id or 1, bool_num(world.masked))
     for _, key in ipairs(Codec.STAT_KEYS) do
         add("STAT", key, (world.stats or {})[key] or 0)
     end
@@ -108,7 +112,7 @@ function Codec.encode(world: any): string
         local r2 = join(r[2] or {}, ",")
         local r3 = join(r[3] or {}, ",")
         local r4 = join(r[4] or {}, ",")
-        add("FAC", f.id, f.name or "", f.home or "", f.supplies or 0, f.treasury or 0, r1, r2, r3, r4, f.agenda or "expand")
+        add("FAC", f.id, f.name or "", f.home or "", f.product or 0, f.cash or 0, r1, r2, r3, r4, f.agenda or "expand")
     end
     for i = 1, #faction_order do
         local a = faction_order[i]
@@ -122,14 +126,14 @@ function Codec.encode(world: any): string
         end
     end
 
-    for _, camp_id in ipairs(world.camp_order or {}) do
-        local c = (world.camps or {})[camp_id]
+    for _, hideout_id in ipairs(world.hideout_order or {}) do
+        local c = (world.hideouts or {})[hideout_id]
         if c ~= nil then
-            add("CAMP", c.id or camp_id, c.name or "", c.faction_id or "", c.district_id or "", c.supplies or 0, c.treasury or 0, c.defenders or 0, bool_num(c.discovered), c.last_raid_day or 0)
+            add("HIDEOUT", c.id or hideout_id, c.name or "", c.faction_id or "", c.district_id or "", c.product or 0, c.cash or 0, c.guards or 0, bool_num(c.discovered), c.last_hit_day or 0)
         end
     end
-    for _, f in ipairs(world.funerals or {}) do
-        add("FUNERAL", f.id or "", f.record_id or "", f.record_name or "", f.district_id or "", f.faction_id or "", f.day or 0, bool_num(f.done))
+    for _, f in ipairs(world.memorials or {}) do
+        add("MEMORIAL", f.id or "", f.record_id or "", f.record_name or "", f.district_id or "", f.faction_id or "", f.day or 0, bool_num(f.done))
     end
 
     for _, id in ipairs(world.record_order or {}) do
@@ -231,11 +235,12 @@ function Codec.decode(text: string): (any?, string?)
     end
     local first_nl = string.find(text, "\n", 1, true)
     local first_line = if first_nl ~= nil then string.sub(text, 1, first_nl - 1) else text
-    if first_line ~= Codec.MAGIC then
+    local legacy = first_line == Codec.LEGACY_MAGIC
+    if first_line ~= Codec.MAGIC and not legacy then
         return nil, "bad magic"
     end
     local world: any = {
-        schema_version = 1,
+        schema_version = Data.SCHEMA_VERSION,
         rng_state = 1,
         day = 1,
         next_id = 1,
@@ -250,9 +255,9 @@ function Codec.decode(text: string): (any?, string?)
         cooldowns = {},
         recruits = {},
         masked = false,
-        camps = {},
-        camp_order = {},
-        funerals = {},
+        hideouts = {},
+        hideout_order = {},
+        memorials = {},
         stats = {},
     }
     for _, key in ipairs(Codec.STAT_KEYS) do
@@ -260,7 +265,7 @@ function Codec.decode(text: string): (any?, string?)
     end
 
     for line in string.gmatch(text, "[^\n]+") do
-        if line ~= Codec.MAGIC then
+        if line ~= Codec.MAGIC and line ~= Codec.LEGACY_MAGIC then
             local p = split(line, "|")
             local tag = p[1]
             if tag == "META" then
@@ -271,22 +276,24 @@ function Codec.decode(text: string): (any?, string?)
                 world.masked = p[6] == "1"
             elseif tag == "STAT" then
                 world.stats[p[2]] = num(p[3])
-            elseif tag == "CAMP" then
-                local camp: any = {
+            elseif tag == "HIDEOUT" or tag == "CAMP" then
+                -- CAMP is the legacy EVIW1 hideout tag.
+                local hideout: any = {
                     id = unescape(p[2] or ""),
                     name = unescape(p[3] or ""),
                     faction_id = unescape(p[4] or ""),
                     district_id = unescape(p[5] or ""),
-                    supplies = num(p[6]),
-                    treasury = num(p[7]),
-                    defenders = num(p[8]),
+                    product = num(p[6]),
+                    cash = num(p[7]),
+                    guards = num(p[8]),
                     discovered = p[9] == "1",
-                    last_raid_day = num(p[10]),
+                    last_hit_day = num(p[10]),
                 }
-                world.camps[camp.id] = camp
-                world.camp_order[#world.camp_order + 1] = camp.id
-            elseif tag == "FUNERAL" then
-                world.funerals[#world.funerals + 1] = {
+                world.hideouts[hideout.id] = hideout
+                world.hideout_order[#world.hideout_order + 1] = hideout.id
+            elseif tag == "MEMORIAL" or tag == "FUNERAL" then
+                -- FUNERAL is the legacy EVIW1 street-memorial tag.
+                world.memorials[#world.memorials + 1] = {
                     id = unescape(p[2] or ""),
                     record_id = unescape(p[3] or ""),
                     record_name = unescape(p[4] or ""),
@@ -300,8 +307,8 @@ function Codec.decode(text: string): (any?, string?)
                     id = unescape(p[2] or ""),
                     name = unescape(p[3] or ""),
                     home = unescape(p[4] or ""),
-                    supplies = num(p[5]),
-                    treasury = num(p[6]),
+                    product = num(p[5]),
+                    cash = num(p[6]),
                     roster = { [1] = {}, [2] = {}, [3] = {}, [4] = {} },
                     relations = {},
                     agenda = unescape(p[11] or "expand"),
@@ -463,7 +470,9 @@ function Codec.decode(text: string): (any?, string?)
             end
         end
     end
-    if world.schema_version ~= 1 then
+    if legacy then
+        world.schema_version = Data.SCHEMA_VERSION
+    elseif world.schema_version ~= Data.SCHEMA_VERSION then
         return nil, "unsupported schema_version " .. tostring(world.schema_version)
     end
     return world, nil

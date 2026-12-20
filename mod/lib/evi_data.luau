@@ -3,7 +3,7 @@
 
 local Data = {}
 
-Data.SCHEMA_VERSION = 1
+Data.SCHEMA_VERSION = 2
 Data.WORLD_SEED = 20261219
 Data.MODEL_DEFAULT = "a_m_y_skater_01"
 Data.MAX_RECORDS = 64
@@ -281,7 +281,7 @@ Data.NEWSPAPER_FILLERS = {
 
 Data.INTERROGATION_QUESTIONS = {
     { id = "leader", text = "Where is your leader?" },
-    { id = "supplies", text = "Where do you keep your supplies?" },
+    { id = "stash", text = "Where is the stash?" },
     { id = "plans", text = "Who are you going after next?" },
     { id = "grudge", text = "Why do you hate me?" },
     { id = "need", text = "What do you want?" },
@@ -312,29 +312,29 @@ Data.MAX_STRESS = 100
 
 -- Faction agendas drive daily economy/war behaviour (enRAGE Agenda/WorldSim).
 Data.AGENDAS = {
-    "expand",   -- pushes camp captures and skirmishes
-    "money",    -- grows treasury and supplies
-    "revenge",  -- keeps wars hot and strikes more often
-    "hold",     -- digs in: grows camp stores and avoids drift
+    "expand",   -- pushes turf grabs, hideout seizures and skirmishes
+    "money",    -- grows cash and product
+    "revenge",  -- keeps crew wars hot and strikes more often
+    "hold",     -- digs in: grows hideout stock and avoids drift
 }
-Data.MAX_FUNERALS = 30
+Data.MAX_MEMORIALS = 30
 Data.SQUAD_ALLY_BY_TIER = { calm = 0, resentful = 0, vengeful = 1, murderous = 2 }
 
--- Camp names per faction home district (holdings / raids / war captures).
-Data.CAMP_NAMES = {
+-- Crew hideouts per faction home district (operations / turf seizures).
+Data.HIDEOUT_NAMES = {
     vice_beach = "The Ocean Drive Boat House",
     downtown = "The Bayfront Counting House",
     little_haiti = "The Haitian Social Club",
     little_havana = "The Calle Ocho Cigar Room",
     port_gellhorn = "The Gellhorn Wharf Shed",
     leonida_keys = "The Low Tide Bait Shack",
-    grassrivers = "The Grassrivers Still House",
-    ambrosia = "The Ambrosia Feed Store",
+    grassrivers = "The Grassrivers Airboat Hangar",
+    ambrosia = "The Ambrosia Truck Stop",
 }
 
-Data.LOOT_SUPPLY_CAP = 25
-Data.LOOT_TREASURY_CAP = 150
-Data.CAMP_LOOT_FRACTION = 0.5
+Data.HIDEOUT_LOOT_PRODUCT_CAP = 25
+Data.HIDEOUT_LOOT_CASH_CAP = 150
+Data.HIDEOUT_LOOT_FRACTION = 0.5
 
 Data.WOUND_PARTS = {
     "right shoulder",
@@ -376,7 +376,7 @@ Data.ROUTINE_ACTS = {
 }
 Data.ROUTINE_PERIODS = { "morning", "afternoon", "night" }
 
-Data.TELEGRAPH_ACTIONS = { "peace", "threaten", "payoff" }
+Data.MESSAGE_ACTIONS = { "peace", "threaten", "payoff" }
 
 function Data.temper(id: string?)
     if id ~= nil and Data.TEMPERS ~= nil then
@@ -481,8 +481,8 @@ function Data.district_faction(district_id: string): string
     return Data.FACTIONS[1].id
 end
 
-function Data.camp_name(district_id: string, faction_name: string): string
-    local named = Data.CAMP_NAMES[district_id]
+function Data.hideout_name(district_id: string, faction_name: string): string
+    local named = Data.HIDEOUT_NAMES[district_id]
     if named ~= nil then
         return named
     end

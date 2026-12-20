@@ -108,7 +108,7 @@ Speech.PLAN = {
     { interaction = "Spare & recruit accepted", context = "thanks", target = "nemesis ped" },
     { interaction = "Recruit called as companion", context = "greet_friendly", target = "companion ped" },
     { interaction = "Kindness / peace payoff", context = "thanks", target = "nemesis ped" },
-    { interaction = "Threatening telegram", context = "taunt", target = "nemesis ped" },
+    { interaction = "Threatening message", context = "taunt", target = "nemesis ped" },
     { interaction = "Nemesis survives or escapes", context = "taunt", target = "nemesis ped" },
 }
 

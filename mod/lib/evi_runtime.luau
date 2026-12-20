@@ -358,11 +358,11 @@ function Runtime:init()
         page:add_action("interrogate", "Interrogate top nemesis", "Ask the top nemesis about their leader.", function()
             self:queue_action("interrogate")
         end)
-        page:add_action("telegraph_peace", "Send peace telegram", "Offer peace to the top nemesis.", function()
-            self:queue_action("telegraph_peace")
+        page:add_action("message_peace", "Send peace message", "Offer peace to the top nemesis.", function()
+            self:queue_action("message_peace")
         end)
-        page:add_action("telegraph_threat", "Send threatening telegram", "Threaten the top nemesis.", function()
-            self:queue_action("telegraph_threat")
+        page:add_action("message_threaten", "Send threatening message", "Threaten the top nemesis.", function()
+            self:queue_action("message_threaten")
         end)
         page:add_action("recruit", "Recruit top nemesis", "Turn the top nemesis into a recruit.", function()
             self:queue_action("recruit")
@@ -373,10 +373,10 @@ function Runtime:init()
         page:add_action("show_newspaper", "Print local newspaper to log", "Write today's local paper to vise.log.", function()
             self:queue_action("show_newspaper")
         end)
-        page:add_action("show_factions", "Print faction status to log", "Write faction leaders, supplies and wars to vise.log.", function()
+        page:add_action("show_factions", "Print crew status to log", "Write crew leaders, product, cash and wars to vise.log.", function()
             self:queue_action("show_factions")
         end)
-        page:add_action("show_hierarchy", "Show faction hierarchy panel", "Open an overlay panel with every faction's chain of command.", function()
+        page:add_action("show_hierarchy", "Show crew hierarchy panel", "Open an overlay panel with every crew's chain of command.", function()
             self:queue_action("show_hierarchy")
         end)
         page:add_action("toggle_debug", "Toggle debug overlay (F8)", "Show or hide the records/debug panel.", function()
@@ -394,8 +394,8 @@ function Runtime:init()
         page:add_action("locate", "Locate top nemesis", "Print the top nemesis's current routine to vise.log.", function()
             self:queue_action("locate")
         end)
-        page:add_action("raid_camp", "Raid local faction camp", "Loot the camp in your current district.", function()
-            self:queue_action("raid_camp")
+        page:add_action("hit_operation", "Hit local gang hideout", "Run a hit on the crew hideout in your current district for product and cash.", function()
+            self:queue_action("hit_operation")
         end)
         page:add_action("call_recruit", "Call a recruit", "Spawn a recruited nemesis as your follower.", function()
             self:queue_action("call_recruit")
@@ -831,8 +831,8 @@ function Runtime:_action_show_factions()
     for _, line in ipairs(lines) do
         self:log("FACTION " .. line)
     end
-    self:_open_panel("FACTIONS", Presenter.hierarchy_lines(self.world), 18.0)
-    self:_toast("Faction hierarchy opened and written to vise.log")
+    self:_open_panel("CREWS", Presenter.hierarchy_lines(self.world), 18.0)
+    self:_toast("Crew hierarchy opened and written to vise.log")
 end
 
 function Runtime:_action_show_hierarchy()
@@ -840,8 +840,8 @@ function Runtime:_action_show_hierarchy()
     for _, line in ipairs(lines) do
         self:log("HIERARCHY " .. line)
     end
-    self:_open_panel("FACTION HIERARCHY", lines, 20.0)
-    self:_toast("Faction hierarchy opened")
+    self:_open_panel("CREW HIERARCHY", lines, 20.0)
+    self:_toast("Crew hierarchy opened")
 end
 
 function Runtime:_action_show_xray()
@@ -882,23 +882,23 @@ function Runtime:_action_locate()
     }, 15.0)
 end
 
-function Runtime:_action_raid_camp()
-    local camp = World.camp_for_district(self.world, self.district_id)
-    if camp == nil then
-        camp = World.camp_for_faction(self.world, Data.district_faction(self.district_id))
+function Runtime:_action_hit_operation()
+    local hideout = World.hideout_for_district(self.world, self.district_id)
+    if hideout == nil then
+        hideout = World.hideout_for_faction(self.world, Data.district_faction(self.district_id))
     end
-    if camp == nil then
-        self:_toast("No faction camp in this district.", "warn")
+    if hideout == nil then
+        self:_toast("No faction hideout in this district.", "warn")
         return
     end
-    local res, err = World.raid_camp(self.world, camp.id, self.world.day)
+    local res, err = World.hit_operation(self.world, hideout.id, self.world.day)
     if res ~= nil then
         self.dirty = true
         self:_toast(Presenter.toast_for_event(res, self.world), "danger")
-        self:_hint("CAMP RAIDED", string.format("%s: %d supplies and $%d taken.", res.camp_name, res.loot_supplies, res.loot_treasury))
-        self:log(string.format("RAID %s: +%d supplies +$%d", res.camp_name, res.loot_supplies, res.loot_treasury))
+        self:_hint("HIDEOUT HIT", string.format("%s: %d units of product and $%d taken.", res.hideout_name, res.loot_product, res.loot_cash))
+        self:log(string.format("HIT %s: +%d product +$%d", res.hideout_name, res.loot_product, res.loot_cash))
     else
-        self:_toast("Raid failed: " .. tostring(err), "warn")
+        self:_toast("Operation failed: " .. tostring(err), "warn")
     end
 end
 
@@ -991,7 +991,7 @@ function Runtime:_call_recruit(): boolean
                             self:_speak(ped, "recruit_spawn")
                         end
                         self:_toast(string.format("%s joins you.", rec.name), "info")
-                        self:_hint("RECRUIT", string.format("%s is riding with you.", rec.name))
+                        self:_hint("RECRUIT", string.format("%s is rolling with you.", rec.name))
                         self:log("companion spawned: " .. rec.name)
                         self.dirty = true
                     else
@@ -1227,15 +1227,15 @@ function Runtime:_process_actions()
             else
                 self:_toast("No one to interrogate.", "warn")
             end
-        elseif name == "telegraph_peace" or name == "telegraph_threat" or name == "telegraph_payoff" then
+        elseif name == "message_peace" or name == "message_threaten" or name == "message_payoff" then
             local rec = self:_top_alive_record()
-            local act = if name == "telegraph_peace" then "peace" elseif name == "telegraph_threat" then "threaten" else "payoff"
+            local act = if name == "message_peace" then "peace" elseif name == "message_threaten" then "threaten" else "payoff"
             if rec ~= nil then
-                local res = World.send_telegraph(self.world, rec.id, act, self.world.day)
+                local res = World.send_message(self.world, rec.id, act, self.world.day)
                 if res ~= nil then
                     self.dirty = true
-                    self:_toast(string.format("Telegram (%s) sent to %s. Hate: %d", act, res.record_name, res.hate), "info")
-                    self:log("TELEGRAPH " .. act .. " -> " .. res.record_name .. " hate " .. tostring(res.hate))
+                    self:_toast(string.format("Message (%s) sent to %s. Hate: %d", act, res.record_name, res.hate), "info")
+                    self:log("MESSAGE " .. act .. " -> " .. res.record_name .. " hate " .. tostring(res.hate))
                     local ped: string? = nil
                     if self.encounter_handle ~= nil and self.world.active_encounter ~= nil and self.world.active_encounter.record_id == rec.id then
                         ped = self.encounter_handle
@@ -1247,7 +1247,7 @@ function Runtime:_process_actions()
                     end
                 end
             else
-                self:_toast("No one to wire.", "warn")
+                self:_toast("No one to message.", "warn")
             end
         elseif name == "recruit" then
             local rec = self:_top_alive_record()
@@ -1279,8 +1279,8 @@ function Runtime:_process_actions()
             self:_action_show_xray()
         elseif name == "locate" then
             self:_action_locate()
-        elseif name == "raid_camp" then
-            self:_action_raid_camp()
+        elseif name == "hit_operation" then
+            self:_action_hit_operation()
         elseif name == "toggle_mask" then
             World.set_masked(self.world, not self.world.masked)
             self.dirty = true

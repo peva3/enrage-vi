@@ -93,7 +93,7 @@ T.test("killing a made man triggers succession, promotion, mourning and news", f
     T.equal(#f.roster[4], 1)
 end)
 
-T.test("interrogation reveals leader, supplies, plans and grudge", function()
+T.test("interrogation reveals leader, stash, plans and grudge", function()
     local w = freshWorld(666)
     local fid = "sunset_cartel"
     local f = w.factions[fid]
@@ -105,9 +105,9 @@ T.test("interrogation reveals leader, supplies, plans and grudge", function()
     T.truthy(r1 ~= nil)
     T.truthy(string.find(r1.text, leader.name, 1, true) ~= nil)
     T.truthy(string.find(r1.text, "Sunset Cartel", 1, true) ~= nil)
-    local r2 = World.interrogate(w, soldier.id, "supplies", 1)
-    T.truthy(string.find(r2.text, tostring(f.supplies), 1, true) ~= nil)
-    T.truthy(string.find(r2.text, tostring(f.treasury), 1, true) ~= nil)
+    local r2 = World.interrogate(w, soldier.id, "stash", 1)
+    T.truthy(string.find(r2.text, tostring(f.product), 1, true) ~= nil)
+    T.truthy(string.find(r2.text, tostring(f.cash), 1, true) ~= nil)
     local r3 = World.interrogate(w, soldier.id, "plans", 1)
     T.truthy(type(r3.text) == "string" and #r3.text > 0)
     local r4 = World.interrogate(w, soldier.id, "grudge", 1)
@@ -118,27 +118,27 @@ T.test("interrogation reveals leader, supplies, plans and grudge", function()
     T.truthy(soldier.interrogated)
 end)
 
-T.test("telegrams can make peace, threaten or pay off a nemesis", function()
+T.test("messages can make peace, threaten or pay off a nemesis", function()
     local w = freshWorld(777)
     local r = w.records[w.record_order[1]]
     r.temper = "Drifter"
     r.hate = 80
-    local peace = World.send_telegraph(w, r.id, "peace", 5)
+    local peace = World.send_message(w, r.id, "peace", 5)
     T.truthy(peace ~= nil)
     T.truthy(r.hate < 25)
     T.equal(r.truce_until_day, 8)
     -- During a truce the record is not eligible for an encounter.
     T.equal(World.encounter_eligible(w, r, { day = 6, district_id = r.district_id }), false)
     local before = r.hate
-    World.send_telegraph(w, r.id, "threaten", 6)
+    World.send_message(w, r.id, "threaten", 6)
     T.truthy(r.hate > before)
     T.equal(r.truce_until_day, 0)
     r.hate = 60
-    local pay = World.send_telegraph(w, r.id, "payoff", 7)
+    local pay = World.send_message(w, r.id, "payoff", 7)
     T.truthy(pay ~= nil)
     T.equal(r.paid_off, true)
     T.truthy(r.hate < 60)
-    local bad, err = World.send_telegraph(w, r.id, "bribe", 7)
+    local bad, err = World.send_message(w, r.id, "bribe", 7)
     T.equal(bad, nil)
     T.equal(err, "unknown_action")
 end)

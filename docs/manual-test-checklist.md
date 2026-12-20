@@ -1,13 +1,13 @@
 # Manual In-Game Test Checklist (VODKA + VISE)
 
-> Offline suite: **36/36 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
+> Offline suite: **37/37 tests passing**, static validator clean (see `docs/test-report.md`). This checklist covers the live in-game run on VODKA. Nothing here has been run in-game yet by the agent.
 
 ## Current deployment state (local machine, 2026-12-19)
 
 - **VISE v0.9.1** installed into `C:\Games\GTA-VI\Vodka` (`vise-manage.py doctor` → `HEALTHY (23 ok, 0 warnings, 0 errors)`).
 - **enRAGE VI expanded build** deployed to:
   - `C:\Games\GTA-VI\Vodka\scripts\enrage_vi.luau`
-  - `C:\Games\GTA-VI\Vodka\scripts\lib\evi_*.luau` (8 modules)
+  - `C:\Games\GTA-VI\Vodka\scripts\lib\evi_*.luau` (9 modules)
 - `vise-manage.py scripts list --target C:\Games\GTA-VI\Vodka` → `[ENABLED] enrage_vi.luau`.
 - Re-deploy any time from the repo: `scripts\install-to-vodka.ps1`.
 
@@ -21,9 +21,9 @@
 
 | # | Action | Expected |
 | --- | --- | --- |
-| M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Speech: on | Recruits: 0 | Companions: 0 | Camps found: 0/8`, top nemeses list, latest chronicle, footer hint |
+| M1 | Press **F8** | Debug panel top-left: `enRAGE VI | Day N | <district>`, `Records 32`, `Mask: off | Speech: on | Recruits: 0 | Companions: 0 | Hideouts found: 0/8`, top nemeses list, latest chronicle, footer hint |
 | M2 | Press **F8** again | Debug panel hides |
-| M3 | **F4 -> Extensions & Custom Menus -> enRAGE VI** | Page with 23 actions: Simulate assault/killing/kindness, Trigger ambush now, Advance world day, Interrogate, Send peace/threatening telegram, Recruit, Call a recruit, Dismiss companions, Raid local faction camp, Toggle mask, Print/Show X-ray wounds, Locate top nemesis, Show faction hierarchy panel, Print chronicle/newspaper/factions, Toggle in-world name tags, Toggle NPC voice reuse, Toggle debug overlay, Reset world |
+| M3 | **F4 -> Extensions & Custom Menus -> enRAGE VI** | Page with 23 actions: Simulate assault/killing/kindness, Trigger ambush now, Advance world day, Interrogate, Send peace/threatening message, Recruit, Call a recruit, Dismiss companions, Hit local gang hideout, Toggle mask, Print/Show trauma/X-ray wounds, Locate top nemesis, Show crew hierarchy panel, Print chronicle/local news/factions, Toggle in-world name tags, Toggle NPC voice reuse, Toggle debug overlay, Reset world |
 | M4 | Check `vise.log` | `[evi] new world created: day 1, 32 records`, `district: ...`, no `Luau ... failed` from `enrage_vi.luau` |
 
 ## Core loop tests
@@ -32,11 +32,11 @@
 | --- | --- | --- |
 | T1 | Hit/shoot any ambient ped once | Toast `Assaulted <Name>: hate +...`, game hint box + top-center name card with name, temper, rank/faction, traits, quirk, district, trade, hate, temper text, `Needs: <need> | Stress: <n>/100 | Goal: <goal>`, `Routine (morning/afternoon/night): ...`; once hate reaches 25 a `Resentful` tier line appears |
 | T2 | Press F8 | Records count increased, top nemeses shows the adopted ped; log `adopted ambient ped as ...`, `game deed assault -> ...`, `prompt:` maybe; **in-world floating name tag** appears above the tracked ped (`<Name> (Calm/Resentful)`) |
-| T3 | Finish the ped | Toast/hint `Killed <Name>`; X-ray wound recorded (`show_xray` logs `XRAY <Name>: ...`, reader panel opens); death chronicle/news; kin/friend relation hate rises and may fill vacancy via promotion |
+| T3 | Finish the ped | Toast/hint `Killed <Name>`; trauma/X-ray wound recorded (`show_xray` logs `XRAY <Name>: ...`, reader panel opens); death chronicle/local news; kin/friend relation hate rises and may fill vacancy via promotion |
 | T4 | Save, quit, relaunch, load same save | F8 shows same day/records; adopted record persists; log `loaded world: ...` |
-| T5 | Click **Advance world day** | Toast/hint `Day N+1...`; F8 day increments; possible war/promotion/camp-captured/funeral toasts (`Funeral procession for <name> in <district>.` on the day after a kill); camp supplies/treasury grow; newspapers republished |
+| T5 | Click **Advance world day** | Toast/hint `Day N+1...`; F8 day increments; possible crew-war/promotion/hideout-took-over/street-memorial toasts (`Street memorial for <name> in <district>.` on the day after a kill); hideout product/cash grow; local news republished |
 | T6 | Click **Show local newspaper** (Print local newspaper) | Overlay reader panel opens bottom-left with `THE <DISTRICT PAPER> - DAY N` and article headlines/bodies; log gets `NEWS ...` |
-| T7 | Click **Show faction hierarchy panel** | Overlay panel lists 8 factions with `agenda <expand/money/revenge/hold>`, `territory N/8`, supplies/treasury/WAR status, every `[Leader]/[Underboss]/[Captain]/[Soldier]` with temper, hate and tier |
+| T7 | Click **Show crew hierarchy panel** | Overlay panel lists 8 crews with `agenda <expand/money/revenge/hold>`, `turf N/8`, product/cash/WAR status, every `[Leader]/[Underboss]/[Captain]/[Soldier]` with temper, hate and tier |
 | T8 | Click **Print chronicle to log** | Overlay panel `CHRONICLE` with `[Dn] ...` entries and log lines |
 
 ## Encounter, prompts and companions
@@ -45,23 +45,23 @@
 | --- | --- | --- |
 | E1 | Click **Trigger ambush now** in free roam | Name card + toast + hint `<Name> is coming for you in <district>.`; the nemesis spawns ~22 m behind you and attacks (`TASK_COMBAT_PED`); if its hate is Vengeful/Murderous, 1–2 faction allies spawn alongside it (same combat target, each with a floating tag + taunt bark); F8 shows `ACTIVE ENCOUNTER: <name> (approaching, squad N)`; floating name tag above the nemesis |
 | E2 | Walk within ~8 m of the active nemesis while it is still healthy | A native world prompt appears on the nemesis: `INTERROGATE <NAME>`; F8 shows `Prompt: INTERROGATE ...` |
-| E3 | Press the interact prompt repeatedly | Each press cycles questions: leader -> supplies -> plans -> grudge -> need; toast/hint/log show the answer (`INTERROGATION <name> [question]: ...`); prompt stays |
-| E4 | Damage the nemesis until its health is <= 60 (weakened) | Prompt switches to `SPARE & RECRUIT <NAME>`; pressing it turns the nemesis (`<Name> rides with you now.`), clears the encounter, stops the fight, adds to recruits (`Recruits: 1` in F8) |
-| E5 | Click **Call a recruit** | A follower ped spawns beside you, joins your ped group and follows (`companions` count 1 in F8, toast `<Name> joins you.`, hint `RECRUIT`); log `companion spawned: ...` |
+| E3 | Press the interact prompt repeatedly | Each press cycles questions: leader -> stash -> plans -> grudge -> need; toast/hint/log show the answer (`INTERROGATION <name> [question]: ...`); prompt stays |
+| E4 | Damage the nemesis until its health is <= 60 (weakened) | Prompt switches to `SPARE & RECRUIT <NAME>`; pressing it turns the nemesis (`<Name> rolls with you now.`), clears the encounter, stops the fight, adds to recruits (`Recruits: 1` in F8) |
+| E5 | Click **Call a recruit** | A follower ped spawns beside you, joins your ped group and follows (`companions` count 1 in F8, toast `<Name> joins you.`, hint `RECRUIT ... is rolling with you.`); log `companion spawned: ...` |
 | E6 | Let the companion take damage/die or dismiss via **Dismiss companions** | On death: toast `<Name> went down.` and companion removed; dismiss: toast `Companions dismissed.` and follower deleted; F8 `Companions: 0` |
 | E7 | Trigger another ambush and kill the nemesis | Toast/hint `You killed <Name>.`; record dead, succession runs, actor cleaned up; log `encounter resolved: killed` |
 | E8 | Trigger ambush, run/drive > 85 m away for a few seconds | Toast/hint `<Name> escaped.`; record alive, hate rises, cooldown 2 days |
 | E9 | Trigger ambush, then start a story mission | Encounter aborts (`<Name> slipped back into ...`), no new ambushes while `vise.story.is_mission_active()` is true |
 
-## Camps, mask, X-ray, routine, telegraphs
+## Gang hideouts, mask, trauma/X-ray, routine, burner messages
 
 | # | Action | Expected |
 | --- | --- | --- |
-| C1 | In a district with a faction camp (e.g. spawn in Vice Beach), click **Raid local faction camp** | Toast/hint `Raided <camp>: +N supplies, +$M.`; log `RAID ...`; camp and faction supplies/treasury drop; leader gets a robbery grudge; news headline `Break-in at ...`; second raid same day fails (`already_raided_today`) |
+| C1 | In a district with a crew hideout (e.g. spawn in Vice Beach), click **Hit local gang hideout** | Toast `Hit <hideout>: +N product, +$M.`; hint `HIDEOUT HIT`; log `HIT ...`; hideout and crew product/cash drop; leader gets a robbery grudge; local news headline `Stash house hit at ...`; second hit same day fails (`already_hit_today`) |
 | C2 | Click **Toggle mask** | Toast `Mask on...`; F8 `Mask: ON`; hitting a ped produces no grudge / `Masked: no witness saw your face.` (use debug Simulate assault); toggle again to restore |
 | C3 | Click **Print X-ray wounds** | Panel `X-RAY - <NAME>` and log `XRAY ...` with wound part/kind/severity, scars, routine, hate; `Simulate killing` should add wounds first |
 | C4 | Click **Locate top nemesis** | Panel `ROUTINE - <NAME>` with Now/Morning/Afternoon/Night lines and log `ROUTINE ...`; name cards also show a routine line for the current game hour |
-| C5 | Use **Interrogate**, **Send peace telegram**, **Send threatening telegram**, **Recruit** | Notifications/log/hints show answers, truce/hate changes, or recruit status; telegraph peace caps hate below 25 and sets truce |
+| C5 | Use **Interrogate**, **Send peace message**, **Send threatening message**, **Recruit** | Notifications/log/hints show answers, truce/hate changes, or recruit status; peace message caps hate below 25 and sets truce; logs show `MESSAGE ...` |
 | C6 | Click **Toggle in-world name tags** | Floating labels stop; toggle again to restore |
 | C7 | Click **Reset world** | F8 Day 1, Records 32, 0 nemeses, companions/encounters cleared |
 
@@ -76,7 +76,7 @@ Existing ambient voice contexts are short barks; lines are chosen by the ped's a
 | V3 | Weaken nemesis, press `SPARE & RECRUIT` | A `thanks` bark from the nemesis before it turns; log `speech: spare_recruit -> thanks` |
 | V4 | Hit an ambient ped to adopt it | Victim plays an `insult` bark; log `speech: assault_victim -> insult` |
 | V5 | Call a recruit as companion | Companion plays a `greet_friendly` line; log `speech: recruit_spawn -> greet_friendly` |
-| V6 | Simulate kindness on a tracked ped (or peace/payoff telegram on an active/tracked nemesis) | `thanks` bark; log `speech: kindness -> thanks` / `speech: peace -> thanks`; threatening telegram uses `taunt` |
+| V6 | Simulate kindness on a tracked ped (or peace/payoff message on an active/tracked nemesis) | `thanks` bark; log `speech: kindness -> thanks` / `speech: peace -> thanks`; threatening message uses `taunt` |
 | V7 | Let a nemesis escape or survive an encounter | Surviving nemesis plays a `taunt` bark before cleanup; log `speech: survivor -> taunt` |
 | V8 | Click **Toggle NPC voice reuse** | Toast `NPC voice reuse off/on`; F8 shows `Speech: off/on`; with off, no new speech calls/log lines while hints/subtitles still appear |
 | V9 | Try with a different random ped model | Voice differs with the ped's ambient voice; contexts missing from its bank stay silent (text fallback) |
@@ -86,10 +86,10 @@ Local AI voice generation for the conversational gaps (interrogation answers, sp
 ## Known limitations to expect in this build
 
 - Ambient adoption uses the nearest ped within 35 m and compares health poll-to-poll (0.5 s). A one-shot kill applies Assault then Killing on consecutive polls. Only one witness (the nearest ped) is tracked.
-- Prompts appear only on the active encounter nemesis within ~8 m; interrogation/telegraph/recruit for non-encounter records are still debug-menu actions.
-- Companion follow relies on `PED::GET_PED_GROUP_INDEX` / `SET_PED_AS_GROUP_MEMBER` + config flag 222 and relationship group sharing from `vise_helpers` (corroborated in VISE RE docs; in-game confirmation pending). Companions do not yet enter vehicles or go home; dismiss deletes them.
-- Camp coordinates/ownership are core data; raid uses the current district's camp from your position mapping (district centers are approximate authored coordinates). No map blips for camps yet.
-- X-ray wounds are deterministic records/panel text, not a rendered bullet-camera view.
+- Prompts appear only on the active encounter nemesis within ~8 m; interrogation/message/recruit for non-encounter records are still debug-menu actions.
+- Companion follow relies on `PED::GET_PED_GROUP_INDEX` / `SET_PED_AS_GROUP_MEMBER` + config flag 222 and relationship group sharing from `vise_helpers` (corroborated in VISE RE docs; in-game confirmation pending). Companions do not yet enter vehicles, ride shotgun or go home; dismiss deletes them. "Roll with me" is the GTA VI-native form of RDR2's "Ride With Me".
+- Hideout ownership is core data; a **Hit local gang hideout** action hits the crew hideout in your current district from your position mapping (district centers are approximate authored coordinates). There are no physical hideout guards/interiors, no contraband cargo-run operations and no radar blips yet. No camping, trains, stagecoaches or wagons exist in this mod.
+- Trauma/X-ray wounds are deterministic records/panel text, not a rendered kill-camera view.
 - Name tags use `debug_draw` world labels; they need the VISE overlay (`enable_overlay = true`).
 - Story-save blobs use up to 15 chunks of 3500 bytes + manifest under names `enRAGE VI` and `enRAGE VI 1..N`; falls back to `vise.storage`.
 - F8 is assumed free (VODKA defaults F5-F7, F9-F11). If it conflicts, change `pressed_debug` in `mod/lib/evi_runtime.luau` or use the VISE menu.

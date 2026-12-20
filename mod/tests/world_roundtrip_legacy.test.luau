@@ -1,0 +1,33 @@
+local T = require("vise_test")
+local Data = require("evi_data")
+local World = require("evi_world")
+
+T.test("legacy EVIW1 saves decode into schema 2 hideout and street-memorial state", function()
+    local w = World.new({ seed = 13579, day = 1 })
+    local fid = "port_gellhorn_raiders"
+    local hideout = World.hideout_for_faction(w, fid)
+    World.reveal_hideout(w, hideout.id, 1)
+    local v = World.faction_leader(w, "vice_beach_crew")
+    World.kill_record(w, v.id, "player", 1)
+    local encoded = World.encode(w)
+    local body = string.sub(encoded, 6)
+    local legacy = "EVIW1" .. body
+    legacy = string.gsub(legacy, "\nMETA|" .. tostring(Data.SCHEMA_VERSION) .. "|", "\nMETA|1|", 1)
+    legacy = string.gsub(legacy, "HIDEOUT|", "CAMP|")
+    legacy = string.gsub(legacy, "MEMORIAL|", "FUNERAL|")
+    local decoded, err = World.decode(legacy)
+    T.equal(err, nil)
+    T.equal(decoded.schema_version, Data.SCHEMA_VERSION)
+    local dh = decoded.hideouts[hideout.id]
+    T.truthy(dh ~= nil)
+    T.equal(dh.product, hideout.product)
+    T.equal(dh.cash, hideout.cash)
+    T.equal(dh.guards, hideout.guards)
+    T.truthy(table.find(decoded.hideout_order, hideout.id) ~= nil)
+    T.equal(#decoded.memorials, #w.memorials)
+    T.equal(decoded.memorials[1].record_id, v.id)
+    -- Re-encoding writes the current format.
+    local reencoded = World.encode(decoded)
+    T.equal(string.sub(reencoded, 1, 5), "EVIW2")
+    T.truthy(string.find(reencoded, "HIDEOUT|", 1, true) ~= nil)
+end)

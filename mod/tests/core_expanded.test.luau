@@ -7,61 +7,61 @@ local function freshWorld(seed)
     return World.new({ seed = seed or 515151, day = 1 })
 end
 
-T.test("camps exist per faction, can be revealed, raided once per day and captured in war", function()
+T.test("gang hideouts exist per faction, can be revealed, hit once per day and seized in war", function()
     local w = freshWorld(7171)
-    T.equal(#w.camp_order, 8)
+    T.equal(#w.hideout_order, 8)
     for _, fid in ipairs(w.faction_order) do
-        local camp = World.camp_for_faction(w, fid)
-        T.truthy(camp ~= nil, "camp exists for " .. fid)
-        T.equal(camp.faction_id, fid)
-        T.equal(camp.district_id, w.factions[fid].home)
-        T.truthy(camp.supplies > 0 and camp.treasury > 0)
-        T.equal(camp.discovered, false)
+        local hideout = World.hideout_for_faction(w, fid)
+        T.truthy(hideout ~= nil, "hideout exists for " .. fid)
+        T.equal(hideout.faction_id, fid)
+        T.equal(hideout.district_id, w.factions[fid].home)
+        T.truthy(hideout.product > 0 and hideout.cash > 0 and hideout.guards > 0)
+        T.equal(hideout.discovered, false)
     end
     local fid = "vice_beach_crew"
-    local camp = World.camp_for_faction(w, fid)
+    local hideout = World.hideout_for_faction(w, fid)
     local leader = World.faction_leader(w, fid)
     leader.temper = "Drifter"
     leader.hate = 0
-    local fs_before = w.factions[fid].supplies
-    local ft_before = w.factions[fid].treasury
-    local cs_before = camp.supplies
-    local ct_before = camp.treasury
+    local fp_before = w.factions[fid].product
+    local fc_before = w.factions[fid].cash
+    local hp_before = hideout.product
+    local hc_before = hideout.cash
 
-    local revealed = World.reveal_camp(w, camp.id, 2)
+    local revealed = World.reveal_hideout(w, hideout.id, 2)
     T.equal(revealed.discovered, true)
-    local res, err = World.raid_camp(w, camp.id, 2)
+    local res, err = World.hit_operation(w, hideout.id, 2)
     T.truthy(res ~= nil)
     T.equal(err, nil)
-    T.equal(res.type, "camp_raid")
-    T.equal(camp.discovered, true)
-    T.equal(camp.last_raid_day, 2)
-    T.truthy(camp.supplies < cs_before)
-    T.truthy(camp.treasury < ct_before)
-    T.truthy(res.loot_supplies > 0 and res.loot_treasury > 0)
-    T.truthy(w.factions[fid].supplies < fs_before)
-    T.truthy(w.factions[fid].treasury < ft_before)
-    -- Raiding the leader's camp is a robbery against him.
+    T.equal(res.type, "operation_hit")
+    T.equal(hideout.discovered, true)
+    T.equal(hideout.last_hit_day, 2)
+    T.truthy(hideout.product < hp_before)
+    T.truthy(hideout.cash < hc_before)
+    T.truthy(res.loot_product > 0 and res.loot_cash > 0)
+    T.truthy(w.factions[fid].product < fp_before)
+    T.truthy(w.factions[fid].cash < fc_before)
+    -- Hitting the leader's hideout is a robbery against him.
     T.truthy(leader.hate > 0)
     T.truthy(res.record_id == leader.id)
     -- Once per day.
-    local again, aerr = World.raid_camp(w, camp.id, 2)
+    local again, aerr = World.hit_operation(w, hideout.id, 2)
     T.equal(again, nil)
-    T.equal(aerr, "already_raided_today")
-    local later = World.raid_camp(w, camp.id, 3)
+    T.equal(aerr, "already_hit_today")
+    local later = World.hit_operation(w, hideout.id, 3)
     T.truthy(later ~= nil)
 
-    -- Capture by another faction.
-    local old_faction = camp.faction_id
+    -- Seizure by another crew.
+    local old_faction = hideout.faction_id
     local new_faction = "sunset_cartel"
-    local cap = World.capture_camp(w, camp.id, new_faction, 4)
+    local cap = World.capture_hideout(w, hideout.id, new_faction, 4)
     T.truthy(cap ~= nil)
-    T.equal(cap.type, "camp_captured")
-    T.equal(camp.faction_id, new_faction)
+    T.equal(cap.type, "hideout_seized")
+    T.equal(hideout.faction_id, new_faction)
     T.equal(cap.from_faction_id, old_faction)
     T.equal(cap.to_faction_id, new_faction)
-    T.equal(camp.discovered, false)
-    T.truthy(World.camp_for_faction(w, new_faction) ~= nil)
+    T.equal(hideout.discovered, false)
+    T.truthy(World.hideout_for_faction(w, new_faction) ~= nil)
     local has_news = false
     for _, q in ipairs(w.news_queue) do
         if string.find(q.headline, "seizes", 1, true) ~= nil then
@@ -69,7 +69,7 @@ T.test("camps exist per faction, can be revealed, raided once per day and captur
         end
     end
     T.truthy(has_news)
-    local none = World.capture_camp(w, camp.id, new_faction, 5)
+    local none = World.capture_hideout(w, hideout.id, new_faction, 5)
     T.equal(none, nil)
 end)
 

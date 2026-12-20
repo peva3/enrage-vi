@@ -33,7 +33,7 @@ T.test("needs, stress and goals are generated, change with deeds and are reveale
     T.truthy(string.find(joined, "Goal: " .. rec.goal, 1, true) ~= nil)
 end)
 
-T.test("funerals, war declarations, territory and faction agendas run through the world", function()
+T.test("street memorials, crew war declarations, turf and agendas run through the world", function()
     local w = freshWorld(2002)
     -- Agendas exist for all factions and appear in presenter output.
     local seen = {}
@@ -45,7 +45,8 @@ T.test("funerals, war declarations, territory and faction agendas run through th
     T.truthy(next(seen) ~= nil)
     local hier = table.concat(Presenter.hierarchy_lines(w), "\n")
     T.truthy(string.find(hier, "agenda ", 1, true) ~= nil)
-    T.truthy(string.find(hier, "territory 1/8", 1, true) ~= nil)
+    T.truthy(string.find(hier, "turf 1/8", 1, true) ~= nil)
+    T.truthy(string.find(hier, "product ", 1, true) ~= nil)
 
     -- Declaring war updates relations, chronicle and news.
     local a, b = "vice_beach_crew", "sunset_cartel"
@@ -64,40 +65,42 @@ T.test("funerals, war declarations, territory and faction agendas run through th
     end
     T.truthy(has_decl)
 
-    -- Killing a made man schedules a funeral for the next day.
+    -- Killing a crew member schedules a street memorial for the next day.
     local victim = World.faction_leader(w, "little_haiti_syndicate")
-    local funerals_before = #w.funerals
+    local memorials_before = #w.memorials
     World.kill_record(w, victim.id, "player", 3)
-    T.equal(#w.funerals, funerals_before + 1)
-    local funeral = w.funerals[#w.funerals]
-    T.equal(funeral.record_id, victim.id)
-    T.equal(funeral.day, 4)
-    T.equal(funeral.done, false)
+    T.equal(#w.memorials, memorials_before + 1)
+    local memorial = w.memorials[#w.memorials]
+    T.equal(memorial.record_id, victim.id)
+    T.equal(memorial.day, 4)
+    T.equal(memorial.done, false)
     local events = World.advance_day(w, 4)
-    T.equal(funeral.done, true)
-    local has_funeral_event = false
+    T.equal(memorial.done, true)
+    local has_memorial_event = false
     for _, ev in ipairs(events) do
-        if ev.type == "funeral" and ev.record_name == victim.name then
-            has_funeral_event = true
+        if ev.type == "memorial" and ev.record_name == victim.name then
+            has_memorial_event = true
         end
     end
-    T.truthy(has_funeral_event)
-    local has_proc = false
+    T.truthy(has_memorial_event)
+    local has_vigil = false
     for _, c_event in ipairs(w.chronicle) do
-        if c_event.kind == "funeral" and string.find(c_event.text, victim.name, 1, true) ~= nil then
-            has_proc = true
+        if c_event.kind == "memorial" and string.find(c_event.text, victim.name, 1, true) ~= nil then
+            T.truthy(string.find(c_event.text, "candlelight memorial", 1, true) ~= nil)
+            has_vigil = true
         end
     end
-    T.truthy(has_proc)
-    local paper = w.newspapers[funeral.district_id]
+    T.truthy(has_vigil)
+    local paper = w.newspapers[memorial.district_id]
     local paper_text = table.concat({ paper.articles[1].headline, paper.articles[1].text }, " ")
     T.truthy(string.find(paper_text, victim.name, 1, true) ~= nil)
+    T.truthy(string.find(paper_text, "Street memorial honors", 1, true) ~= nil)
 
-    -- Capturing a camp changes territory counts.
-    local camp = World.camp_for_faction(w, a)
+    -- Seizing a hideout changes turf counts.
+    local hideout = World.hideout_for_faction(w, a)
     local before_a = World.faction_territory(w, a)
     local before_c = World.faction_territory(w, c)
-    local cap = World.capture_camp(w, camp.id, c, 5)
+    local cap = World.capture_hideout(w, hideout.id, c, 5)
     T.truthy(cap ~= nil)
     T.equal(World.faction_territory(w, a), before_a - 1)
     T.equal(World.faction_territory(w, c), before_c + 1)
