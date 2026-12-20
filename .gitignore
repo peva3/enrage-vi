@@ -1,0 +1,33 @@
+# Local editor and OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and local test output
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+
+# Build/package output
+dist/
+build/
+out/
+
+# Local test saves and backups (never commit saves)
+saves/
+*.backup
+*.bak
+
+# Environment / secrets
+.env
+.env.*
+*.pem
+
+# Python cache if tooling scripts are added later
+__pycache__/
+*.pyc
+.venv/
