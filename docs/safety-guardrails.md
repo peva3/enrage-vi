@@ -33,7 +33,7 @@ Everything else is out of bounds by policy and by validator: no mission-flow cal
 
 The hook validates the local player handle first; offline test hosts without a valid player handle fail open so unit tests can inject hooks.
 
-When the gate becomes busy, the runtime logs `[evi] safety gate: paused (<reason>)`, then:
+When the gate becomes busy, the runtime logs `[evi] safety gate: paused (<reason>)`, then (as of alpha.5 the ambient street scan is also cleared and social prompts/nameplates/cards are suppressed until the hold and settle window end):
 
 - aborts any active encounter (`aborted`, short cooldown, no hate change);
 - deletes our spawned encounter cast (nemesis + squad allies) and dismisses/deletes our companions through their own directors;
@@ -118,7 +118,7 @@ Saves are written only while dirty, at most every 2 s, plus on cleanup. Learning
 
 | Check | What it rejects |
 | --- | --- |
-| Native allowlist | Any `NAMESPACE::NAME` string in `mod/enrage_vi.luau` or `mod/lib/evi_*.luau` not on the 28-native audited allowlist |
+| Native allowlist | Any `NAMESPACE::NAME` string in `mod/enrage_vi.luau` or `mod/lib/evi_*.luau` not on the 29-native audited allowlist (`PED::GET_PED_NEARBY_PEDS` is a read-only nearby-list query, decoded with `vise.memory.read` and falling back to `PED::GET_CLOSEST_PED`; it is used only while no safety hold is active) |
 | Forbidden patterns | Player/ped/entity mutation, entity deletes, mission-flow calls, time/weather/pause/wanted/shock-event changes, unaudited `vise.story.*` calls |
 | Pure-core isolation | `vise` or native references inside `evi_world`, `evi_data`, `evi_rng`, `evi_codec`, `evi_persist`, `evi_presenter`, `evi_speech`, `evi_json`; native calls inside `evi_phone` |
 | Guarded native wrapper | `evi_runtime.luau` must have exactly one direct `native.call` invocation (inside `native_call`) |
@@ -135,7 +135,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\validate-safety.ps1
 It is also wired into:
 
 - `scripts/run-tests.ps1` — runs after the offline test suite; a safety failure fails the test command.
-- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.4.zip` if safety validation fails.
+- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.5.zip` if safety validation fails.
 
 ## Automated safety tests
 

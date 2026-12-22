@@ -333,6 +333,9 @@ function World.new(opts: any?): any
         hideouts = {},
         hideout_order = {},
         memorials = {},
+        people = {},
+        people_order = {},
+        people_next_id = 1,
         stats = {
             records_created = 0,
             deeds_applied = 0,
@@ -513,6 +516,9 @@ function World.adopt_ambient(world: any, opts: any): any
         quirk = o.quirk,
         family = o.family,
         backstory = o.backstory,
+        need = o.need,
+        stress = o.stress,
+        goal = o.goal,
     })
     add_to_roster(world, rec)
     -- Give the new face one tie to an existing member so death and betrayal matter.
@@ -532,7 +538,9 @@ function World.adopt_ambient(world: any, opts: any): any
         World.add_relation(world, rec.id, other_id, kind, round2(0.45 + Rng.float(rng) * 0.5))
     end
     world.rng_state = rng.state
-    World.add_chronicle(world, "identity", string.format("A new face in %s: %s, a %s %s.", Data.district(district_id).name, rec.name, rec.temper, rec.trade), world.day, rec.id)
+    if o.quiet ~= true then
+        World.add_chronicle(world, "identity", string.format("A new face in %s: %s, a %s %s.", Data.district(district_id).name, rec.name, rec.temper, rec.trade), world.day, rec.id)
+    end
     return rec
 end
 
@@ -1508,6 +1516,469 @@ function World.add_days(world: any, n: number): { any }
 end
 
 -- ---------------------------------------------------------------------------
+-- People registry, greetings, witnesses and street response (RDR2 enRAGE
+-- "every stranger becomes a person" adapted to the street)
+-- ---------------------------------------------------------------------------
+
+function World.people_count(world: any): number
+    return #(world.people_order or {})
+end
+
+function World.person_name_taken(world: any, name: string, extra_names: any?): boolean
+    for _, r in pairs(world.records or {}) do
+        if r.name == name then
+            return true
+        end
+    end
+    for _, id in ipairs(world.people_order or {}) do
+        local p = (world.people or {})[id]
+        if p ~= nil and p.name == name then
+            return true
+        end
+    end
+    if type(extra_names) == "table" then
+        for n, on in pairs(extra_names) do
+            if on ~= false and n == name then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- Builds a transient identity for a stranger seen on the street. Does not
+-- touch world state or the persistent registry; registration happens only when
+-- the player actually deals with the person.
+function World.make_person(world: any, seed: number?, opts: any?): any
+    local o = opts or {}
+    local base_seed = math.floor(tonumber(seed) or world.day or 1)
+    local rng = Rng.new(base_seed + (world.people_next_id or 1) * 7919 + #(world.people_order or {}) * 131)
+    local district_id = o.district_id or Rng.pick(rng, Data.DISTRICTS).id
+    local name: string? = nil
+    for _ = 1, 18 do
+        local first = Rng.pick(rng, Data.FIRST_NAMES) or "Marcus"
+        local last = Rng.pick(rng, Data.LAST_NAMES) or "Vale"
+        local candidate = first .. " " .. last
+        if not World.person_name_taken(world, candidate, o.taken_names) then
+            name = candidate
+            break
+        end
+    end
+    if name == nil then
+        local first = Rng.pick(rng, Data.FIRST_NAMES) or "Marcus"
+        local last = Rng.pick(rng, Data.LAST_NAMES) or "Vale"
+        local n = 2
+        while n < 99 and World.person_name_taken(world, string.format("%s %s %d", first, last, n), o.taken_names) do
+            n += 1
+        end
+        name = string.format("%s %s %d", first, last, n)
+    end
+    local family_district = Data.district(Rng.pick(rng, Data.DISTRICTS).id)
+    local template = Rng.pick(rng, Data.FAMILY_TEMPLATES) or "has family in %s"
+    local faction = Data.faction(Data.district_faction(district_id))
+    local person: any = {
+        id = nil,
+        name = name,
+        temper = Rng.pick(rng, Data.TEMPER_ORDER) or "Drifter",
+        traits = pick_two_traits(rng),
+        quirk = Rng.pick(rng, Data.QUIRKS) or "keeps to himself",
+        trade = Rng.pick(rng, Data.TRADES) or "dock worker",
+        faith = Rng.pick(rng, Data.FAITHS) or "none",
+        family = string.format(string.gsub(template, "%%s", family_district.name)),
+        backstory = make_backstory(rng, district_id),
+        need = Rng.pick(rng, Data.NEEDS) or "money",
+        stress = Rng.int(rng, 10, 40),
+        goal = Rng.pick(rng, Data.GOALS) or "climb the ranks",
+        district_id = district_id,
+        faction_id = faction.id,
+        rank = 4,
+        model = o.model or Data.MODEL_DEFAULT,
+        standing = Data.PERSON_STANDING_NEUTRAL,
+        met = 0,
+        greet = 0,
+        antagonize = 0,
+        known = false,
+        linked_record_id = nil,
+        first_day = world.day,
+        last_day = world.day,
+    }
+    return person
+end
+
+local function copy_person(src: any): any
+    return {
+        id = src.id,
+        name = src.name or "Stranger",
+        temper = src.temper or "Drifter",
+        traits = { (src.traits or {})[1] or "Stoic", (src.traits or {})[2] or "Private" },
+        quirk = src.quirk or "",
+        trade = src.trade or "worker",
+        faith = src.faith or "none",
+        family = src.family,
+        backstory = src.backstory,
+        need = src.need or "money",
+        stress = src.stress or 20,
+        goal = src.goal or "get by",
+        district_id = src.district_id or Data.DISTRICTS[1].id,
+        faction_id = src.faction_id or Data.district_faction(src.district_id or Data.DISTRICTS[1].id),
+        rank = 4,
+        model = src.model or Data.MODEL_DEFAULT,
+        standing = clamp(tonumber(src.standing) or Data.PERSON_STANDING_NEUTRAL, Data.PERSON_STANDING_MIN, Data.PERSON_STANDING_MAX),
+        met = math.max(0, math.floor(tonumber(src.met) or 0)),
+        greet = math.max(0, math.floor(tonumber(src.greet) or 0)),
+        antagonize = math.max(0, math.floor(tonumber(src.antagonize) or 0)),
+        known = src.known == true,
+        linked_record_id = src.linked_record_id,
+        first_day = src.first_day or world.day,
+        last_day = src.last_day or world.day,
+    }
+end
+
+-- Prunes the people registry: first strangers never dealt with after
+-- PEOPLE_FORGET_DAYS, then (forced or over cap) the least-known faces.
+-- People linked to a nemesis record are protected.
+function World.forget_people(world: any, day: number?, force: boolean?): number
+    local today = day or world.day
+    local removed = 0
+    local order = world.people_order or {}
+    for i = #order, 1, -1 do
+        local id = order[i]
+        local p = world.people[id]
+        if p == nil then
+            table.remove(order, i)
+        elseif p.linked_record_id == nil and (p.met or 0) <= 0 and (today - (p.last_day or today)) >= Data.PEOPLE_FORGET_DAYS then
+            world.people[id] = nil
+            table.remove(order, i)
+            removed += 1
+        end
+    end
+    while (force == true or #order > Data.MAX_PEOPLE) and #order > 0 do
+        local victim_i: number? = nil
+        local victim_score = math.huge
+        for i, id in ipairs(order) do
+            local p = world.people[id]
+            if p ~= nil and p.linked_record_id == nil then
+                local score = (p.met or 0) * 100 + (p.last_day or 0)
+                if score < victim_score then
+                    victim_score = score
+                    victim_i = i
+                end
+            end
+        end
+        if victim_i == nil then
+            break
+        end
+        local vid = order[victim_i]
+        world.people[vid] = nil
+        table.remove(order, victim_i)
+        removed += 1
+        if force == true and #order < Data.MAX_PEOPLE then
+            break
+        end
+    end
+    return removed
+end
+
+function World.register_person(world: any, person: any, day: number?): any?
+    if type(person) ~= "table" or type(person.name) ~= "string" then
+        return nil
+    end
+    if world.people == nil then
+        world.people = {}
+        world.people_order = {}
+        world.people_next_id = 1
+    end
+    local today = day or world.day
+    if type(person.id) == "string" and world.people[person.id] ~= nil then
+        local existing = world.people[person.id]
+        existing.last_day = today
+        return existing
+    end
+    for _, id in ipairs(world.people_order) do
+        local existing = world.people[id]
+        if existing ~= nil and existing.name == person.name then
+            existing.last_day = today
+            return existing
+        end
+    end
+    if #world.people_order >= Data.MAX_PEOPLE then
+        World.forget_people(world, today, true)
+        if #world.people_order >= Data.MAX_PEOPLE then
+            return nil
+        end
+    end
+    local entry = copy_person(person)
+    entry.id = string.format("p%04d", world.people_next_id or 1)
+    world.people_next_id = (world.people_next_id or 1) + 1
+    entry.last_day = today
+    if entry.first_day == nil then
+        entry.first_day = today
+    end
+    world.people[entry.id] = entry
+    world.people_order[#world.people_order + 1] = entry.id
+    return entry
+end
+
+function World.person_disposition(person: any): string
+    local standing = tonumber(person.standing) or Data.PERSON_STANDING_NEUTRAL
+    if standing <= Data.HOSTILE_STANDING then
+        return "Hostile"
+    elseif standing < Data.PERSON_STANDING_NEUTRAL then
+        return "Wary"
+    elseif standing < Data.FRIENDLY_STANDING then
+        return "Neutral"
+    elseif standing < 82 then
+        return "Warm"
+    end
+    return "Friendly"
+end
+
+function World.person_known(person: any): boolean
+    if person == nil then
+        return false
+    end
+    return person.known == true
+        or (person.met or 0) >= Data.PEOPLE_KNOWN_MET
+        or (person.antagonize or 0) > 0
+        or (person.standing or Data.PERSON_STANDING_NEUTRAL) >= Data.FRIENDLY_STANDING
+        or person.linked_record_id ~= nil
+end
+
+function World.ensure_person_lore(world: any, person: any)
+    local rng = Rng.new(id_hash(tostring(person.id or person.name or "p")) + 17)
+    if type(person.family) ~= "string" or person.family == "" then
+        local family_district = Data.district(Rng.pick(rng, Data.DISTRICTS).id)
+        local template = Rng.pick(rng, Data.FAMILY_TEMPLATES) or "has family in %s"
+        person.family = string.format(string.gsub(template, "%%s", family_district.name))
+    end
+    if type(person.backstory) ~= "table" or #person.backstory < 1 then
+        person.backstory = make_backstory(rng, person.district_id or Data.DISTRICTS[1].id)
+    end
+end
+
+function World.greet_person(world: any, person_id: string, day: number?): any?
+    local p = (world.people or {})[person_id]
+    if p == nil then
+        return nil
+    end
+    local today = day or world.day
+    local was_known = World.person_known(p)
+    p.standing = clamp((p.standing or Data.PERSON_STANDING_NEUTRAL) + Data.GREET_STANDING, Data.PERSON_STANDING_MIN, Data.PERSON_STANDING_MAX)
+    p.met = (p.met or 0) + 1
+    p.greet = (p.greet or 0) + 1
+    p.last_day = today
+    if p.met >= Data.PEOPLE_KNOWN_MET or p.standing >= Data.FRIENDLY_STANDING then
+        p.known = true
+    end
+    if not was_known and World.person_known(p) then
+        World.add_chronicle(world, "greet", string.format("You know %s now, a %s %s.", p.name, p.temper, p.trade), today, p.linked_record_id)
+    end
+    return {
+        type = "greet",
+        person_id = p.id,
+        person_name = p.name,
+        standing = p.standing,
+        met = p.met,
+        known = p.known == true,
+        disposition = World.person_disposition(p),
+    }
+end
+
+function World.antagonize_person(world: any, person_id: string, day: number?): any?
+    local p = (world.people or {})[person_id]
+    if p == nil then
+        return nil
+    end
+    local today = day or world.day
+    local old_standing = p.standing or Data.PERSON_STANDING_NEUTRAL
+    p.standing = clamp(old_standing - Data.ANTAGONIZE_STANDING, Data.PERSON_STANDING_MIN, Data.PERSON_STANDING_MAX)
+    p.met = (p.met or 0) + 1
+    p.antagonize = (p.antagonize or 0) + 1
+    p.last_day = today
+    p.known = true
+    local hostile = p.standing <= Data.HOSTILE_STANDING
+    if hostile and old_standing > Data.HOSTILE_STANDING then
+        World.add_chronicle(world, "grudge", string.format("%s will not forget how you spoke to them.", p.name), today, p.linked_record_id)
+    end
+    return {
+        type = "antagonize",
+        person_id = p.id,
+        person_name = p.name,
+        standing = p.standing,
+        met = p.met,
+        hostile = hostile,
+        known = true,
+        disposition = World.person_disposition(p),
+    }
+end
+
+-- A known face stops being scenery: it becomes a normal ambient nemesis
+-- record with the same name, temper, traits, trade and backstory.
+function World.promote_person(world: any, person_id: string, opts: any?): any?
+    local p = (world.people or {})[person_id]
+    if p == nil then
+        return nil
+    end
+    local o = opts or {}
+    local today = o.day or world.day
+    if p.linked_record_id ~= nil then
+        local existing = world.records[p.linked_record_id]
+        if existing ~= nil and existing.status ~= "dead" then
+            existing.last_day = today
+            return existing
+        end
+    end
+    World.ensure_person_lore(world, p)
+    local rec = World.adopt_ambient(world, {
+        name = p.name,
+        temper = p.temper,
+        traits = p.traits,
+        trade = p.trade,
+        faith = p.faith,
+        quirk = p.quirk,
+        family = p.family,
+        backstory = p.backstory,
+        need = p.need,
+        stress = p.stress,
+        goal = p.goal,
+        model = p.model,
+        district_id = p.district_id,
+        faction_id = o.faction_id,
+        hate = o.hate or 0,
+        day = today,
+        quiet = true,
+    })
+    if rec == nil then
+        return nil
+    end
+    p.linked_record_id = rec.id
+    p.known = true
+    p.last_day = today
+    if o.quiet ~= true then
+        World.add_chronicle(world, "grudge", string.format("%s is no longer a stranger: you have made an enemy.", p.name), today, rec.id)
+    end
+    return rec
+end
+
+-- Deeds seen by nearby named people: each witness loses standing, and a
+-- witness who is already linked to a nemesis record nudges that record's hate.
+function World.witness_deed(world: any, kind: string, source_name: string, witness_ids: { string }, day: number?): any
+    local today = day or world.day
+    local base = Data.WITNESS_STANDING
+    if kind == "killing" then
+        base = Data.WITNESS_STANDING * 2
+    elseif kind == "antagonize" then
+        base = 4
+    end
+    local names: { string } = {}
+    local record_events: { any } = {}
+    local seen: { [string]: boolean } = {}
+    for _, wid in ipairs(witness_ids or {}) do
+        if #names < Data.WITNESS_MAX and wid ~= nil and not seen[wid] then
+            seen[wid] = true
+            local p = (world.people or {})[wid]
+            if p ~= nil then
+                p.standing = clamp((p.standing or Data.PERSON_STANDING_NEUTRAL) - base, Data.PERSON_STANDING_MIN, Data.PERSON_STANDING_MAX)
+                p.met = (p.met or 0) + 1
+                p.last_day = today
+                p.known = true
+                names[#names + 1] = p.name
+                if p.linked_record_id ~= nil then
+                    local rec = world.records[p.linked_record_id]
+                    if rec ~= nil and rec.status == "alive" then
+                        local ev = apply_hate_only(world, {
+                            kind = kind,
+                            target_id = rec.id,
+                            day = today,
+                            witness = true,
+                            unmasked = true,
+                            scale = 0.35,
+                            note = "witnessed what you did to " .. tostring(source_name),
+                        })
+                        if ev ~= nil then
+                            record_events[#record_events + 1] = ev
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if #names > 0 then
+        World.add_chronicle(world, "witness", string.format("%d witness%s saw what you did to %s.", #names, if #names == 1 then "" else "es", tostring(source_name)), today)
+    end
+    return {
+        type = "witness_spread",
+        kind = kind,
+        source_name = source_name,
+        witnesses = names,
+        count = #names,
+        record_events = record_events,
+    }
+end
+
+-- What a hostile known face does when you antagonize them (or push them too far).
+function World.street_response(world: any, person: any): any
+    local standing = tonumber(person.standing) or Data.PERSON_STANDING_NEUTRAL
+    if standing > Data.HOSTILE_STANDING then
+        return { kind = "none", hostile = false, text = "", speech = "taunt" }
+    end
+    local temper = person.temper or "Drifter"
+    local name = person.name or "They"
+    if temper == "Coward" then
+        return { kind = "walk_away", hostile = true, speech = "bye", text = string.format("%s backs off, but keeps watching you.", name) }
+    elseif (person.antagonize or 0) >= 2 and standing <= 10 then
+        return { kind = "call_backup", hostile = true, speech = "taunt", text = string.format("%s promises to come back with crew.", name) }
+    elseif temper == "Hothead" or temper == "Proud" then
+        return { kind = "square_up", hostile = true, speech = "insult", text = string.format("%s squares up, ready to swing.", name) }
+    elseif temper == "Greedy" then
+        return { kind = "demand_payoff", hostile = true, speech = "taunt", text = string.format("%s wants to be paid to forget what you said.", name) }
+    end
+    return { kind = "talk_back", hostile = true, speech = "taunt", text = string.format("%s talks back and won't back down.", name) }
+end
+
+-- Known faces whose routine puts them in the given district during this period.
+function World.people_present(world: any, district_id: string, hour: number?): { any }
+    local out: { any } = {}
+    local h = hour or 12
+    for _, pid in ipairs(world.people_order or {}) do
+        local p = world.people[pid]
+        if p ~= nil and p.district_id == district_id and ((p.met or 0) > 0 or p.linked_record_id ~= nil) then
+            p.rank = p.rank or 4
+            local routine = World.routine_for(p, h)
+            out[#out + 1] = {
+                person_id = p.id,
+                name = p.name,
+                trade = p.trade,
+                spot = routine.spot,
+                activity = routine.activity,
+                text = routine.text,
+                period = routine.period,
+                district_id = p.district_id,
+                linked_record_id = p.linked_record_id,
+            }
+        end
+    end
+    return out
+end
+
+-- Physical hideout anchor check: hideouts sit at their district's street anchor.
+function World.hideout_proximity(world: any, district_id: string, x: number, y: number, radius: number?): any
+    local hideout = World.hideout_for_district(world, district_id)
+    if hideout == nil then
+        return nil
+    end
+    local d = Data.district(hideout.district_id or district_id)
+    local dist = math.sqrt((x - d.x) * (x - d.x) + (y - d.y) * (y - d.y))
+    local limit = radius or Data.HIDEOUT_PROXIMITY
+    return {
+        hideout = hideout,
+        distance = dist,
+        in_range = dist <= limit,
+        anchor = { x = d.x, y = d.y },
+    }
+end
+
+-- ---------------------------------------------------------------------------
 -- Serialization
 -- ---------------------------------------------------------------------------
 
@@ -1542,6 +2013,17 @@ function World.decode(text: string): (any?, string?)
         end
     end
     data.next_id = math.max(math.floor(next_id), max_id + 1, 1)
+    data.people = data.people or {}
+    data.people_order = data.people_order or {}
+    local pmax = 0
+    for _, pid in ipairs(data.people_order) do
+        local digits = string.match(tostring(pid), "^p(%d+)$")
+        local n = if digits ~= nil then tonumber(digits) else nil
+        if n ~= nil and n > pmax then
+            pmax = n
+        end
+    end
+    data.people_next_id = math.max(math.floor(tonumber(data.people_next_id) or 1), pmax + 1, 1)
     if type(data.day) ~= "number" or data.day < 1 then
         data.day = 1
     end

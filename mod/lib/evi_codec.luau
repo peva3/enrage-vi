@@ -99,7 +99,7 @@ function Codec.encode(world: any): string
         lines[#lines + 1] = table.concat(parts, "|")
     end
 
-    add("META", world.schema_version or Data.SCHEMA_VERSION, world.rng_state or 1, world.day or 1, world.next_id or 1, bool_num(world.masked))
+    add("META", world.schema_version or Data.SCHEMA_VERSION, world.rng_state or 1, world.day or 1, world.next_id or 1, bool_num(world.masked), world.people_next_id or 1)
     for _, key in ipairs(Codec.STAT_KEYS) do
         add("STAT", key, (world.stats or {})[key] or 0)
     end
@@ -191,6 +191,36 @@ function Codec.encode(world: any): string
         end
     end
 
+    -- Lightweight people registry (strangers the player has dealt with).
+    for _, pid in ipairs(world.people_order or {}) do
+        local p = (world.people or {})[pid]
+        if p ~= nil then
+            local pt = p.traits or {}
+            add(
+                "PERSON",
+                p.id or pid,
+                p.name or "",
+                p.temper or "Drifter",
+                pt[1] or "",
+                pt[2] or "",
+                p.quirk or "",
+                p.trade or "",
+                p.faith or "",
+                p.district_id or "",
+                p.model or "",
+                p.last_day or 1,
+                p.met or 0,
+                p.greet or 0,
+                p.antagonize or 0,
+                p.standing or Data.PERSON_STANDING_NEUTRAL,
+                p.linked_record_id or "",
+                p.need or "money",
+                p.stress or 20,
+                p.goal or "get by"
+            )
+        end
+    end
+
     for _, c in ipairs(world.chronicle or {}) do
         add("CHR", c.day or 0, c.kind or "", c.record_id or "", c.text or "")
     end
@@ -258,6 +288,9 @@ function Codec.decode(text: string): (any?, string?)
         hideouts = {},
         hideout_order = {},
         memorials = {},
+        people = {},
+        people_order = {},
+        people_next_id = 1,
         stats = {},
     }
     for _, key in ipairs(Codec.STAT_KEYS) do
@@ -274,6 +307,48 @@ function Codec.decode(text: string): (any?, string?)
                 world.day = num(p[4])
                 world.next_id = num(p[5])
                 world.masked = p[6] == "1"
+                world.people_next_id = num(p[7])
+                local ver = world.schema_version
+                if ver ~= Data.SCHEMA_VERSION then
+                    -- EVIW1 (schema 1) and EVIW2 alpha.4 saves (schema 2) are
+                    -- older formats of the same line codec: accept and upgrade.
+                    if ver < 1 or ver > Data.SCHEMA_VERSION then
+                        return nil, "unsupported schema_version " .. tostring(world.schema_version)
+                    end
+                    world.schema_version = Data.SCHEMA_VERSION
+                end
+            elseif tag == "PERSON" then
+                local pid = unescape(p[2] or "")
+                local district_id = unescape(p[10] or "")
+                if pid ~= "" then
+                    local last_day = num(p[12])
+                    local person: any = {
+                        id = pid,
+                        name = unescape(p[3] or "Stranger"),
+                        temper = unescape(p[4] or "Drifter"),
+                        traits = { unescape(p[5] or ""), unescape(p[6] or "") },
+                        quirk = unescape(p[7] or ""),
+                        trade = unescape(p[8] or "worker"),
+                        faith = unescape(p[9] or "none"),
+                        district_id = district_id,
+                        faction_id = Data.district_faction(district_id),
+                        rank = 4,
+                        model = unescape(p[11] or ""),
+                        first_day = last_day,
+                        last_day = last_day,
+                        met = num(p[13]),
+                        greet = num(p[14]),
+                        antagonize = num(p[15]),
+                        standing = num(p[16]),
+                        linked_record_id = if unescape(p[17] or "") ~= "" then unescape(p[17] or "") else nil,
+                        need = unescape(p[18] or "money"),
+                        stress = num(p[19]),
+                        goal = unescape(p[20] or "get by"),
+                        known = false,
+                    }
+                    world.people[pid] = person
+                    world.people_order[#world.people_order + 1] = pid
+                end
             elseif tag == "STAT" then
                 world.stats[p[2]] = num(p[3])
             elseif tag == "HIDEOUT" or tag == "CAMP" then
@@ -473,7 +548,11 @@ function Codec.decode(text: string): (any?, string?)
     if legacy then
         world.schema_version = Data.SCHEMA_VERSION
     elseif world.schema_version ~= Data.SCHEMA_VERSION then
+        -- Covers files without a META line or with an out-of-range version.
         return nil, "unsupported schema_version " .. tostring(world.schema_version)
+    end
+    if world.people_next_id < 1 then
+        world.people_next_id = 1
     end
     return world, nil
 end

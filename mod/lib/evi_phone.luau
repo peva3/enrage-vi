@@ -12,7 +12,7 @@ local Presenter = require("evi_presenter")
 local Phone = {}
 
 Phone.APP_ID = "grudge"
-Phone.VERSION = "0.1.0-alpha.4"
+Phone.VERSION = "0.1.0-alpha.5"
 Phone.MAX_INBOX = 64
 
 local function copy_list(src: { any }?): { any }
@@ -114,6 +114,62 @@ function Phone.settings(runtime: any): any
     return settings_snapshot(runtime)
 end
 
+local function person_summary(world: any, p: any): any
+    return {
+        id = p.id,
+        name = p.name,
+        temper = p.temper,
+        trade = p.trade,
+        district_id = p.district_id,
+        district = Data.district(p.district_id).name,
+        standing = p.standing or Data.PERSON_STANDING_NEUTRAL,
+        disposition = World.person_disposition(p),
+        met = p.met or 0,
+        greet = p.greet or 0,
+        antagonize = p.antagonize or 0,
+        known = World.person_known(p),
+        linked_record_id = p.linked_record_id,
+        need = p.need or "money",
+        goal = p.goal or "get by",
+        last_day = p.last_day or world.day,
+    }
+end
+
+local function people_list(world: any, limit: number?): { any }
+    local list: { any } = {}
+    for _, pid in ipairs(world.people_order or {}) do
+        local p = (world.people or {})[pid]
+        if p ~= nil then
+            list[#list + 1] = person_summary(world, p)
+        end
+    end
+    table.sort(list, function(a, b)
+        if (a.met or 0) ~= (b.met or 0) then
+            return (a.met or 0) > (b.met or 0)
+        end
+        if a.standing ~= b.standing then
+            return a.standing < b.standing
+        end
+        return a.id < b.id
+    end)
+    if limit ~= nil and #list > limit then
+        while #list > limit do
+            table.remove(list)
+        end
+    end
+    return list
+end
+
+function Phone.people(runtime: any): any
+    local w = runtime.world
+    return {
+        day = w.day,
+        district_id = runtime.district_id,
+        district = Data.district(runtime.district_id).name,
+        people = people_list(w, nil),
+    }
+end
+
 function Phone.pulse(runtime: any): any
     local w = runtime.world
     local top = Presenter.top_records(w, 5, false)
@@ -148,6 +204,25 @@ function Phone.pulse(runtime: any): any
         latest[#latest + 1] = { day = c[i].day, kind = c[i].kind, text = c[i].text }
     end
     local district = Data.district(runtime.district_id)
+    local signals_out: { any } = {}
+    local sigs = runtime.signals or {}
+    for i = #sigs, math.max(1, #sigs - 7), -1 do
+        local s = sigs[i]
+        if s ~= nil then
+            signals_out[#signals_out + 1] = {
+                id = s.id,
+                kind = s.kind,
+                title = s.title,
+                body = s.body or "",
+                day = s.day,
+                hour = s.hour,
+            }
+        end
+    end
+    local strangers = 0
+    for _ in pairs(runtime.ambient_seen or {}) do
+        strangers += 1
+    end
     return {
         version = Phone.VERSION,
         day = w.day,
@@ -158,7 +233,12 @@ function Phone.pulse(runtime: any): any
         active_encounter = active_out,
         top = top_out,
         latest = latest,
+        signals = signals_out,
+        people = people_list(w, 5),
+        strangers_nearby = strangers,
         stats = {
+            people = World.people_count(w),
+            strangers_nearby = strangers,
             records = #(w.record_order or {}),
             alive = World.alive_count(w),
             nemeses = World.nemesis_count(w),
@@ -651,6 +731,8 @@ function Phone.handle_call(runtime: any, fn: string, args: any): (boolean, any)
         return true, Phone.wire(runtime, argv[1])
     elseif fn == "grudge.allies" then
         return true, Phone.allies(runtime)
+    elseif fn == "grudge.people" then
+        return true, Phone.people(runtime)
     elseif fn == "grudge.settings" then
         return true, settings_snapshot(runtime)
     elseif fn == "grudge.action" then

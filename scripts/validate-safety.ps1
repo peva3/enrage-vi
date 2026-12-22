@@ -30,6 +30,7 @@ $allowedNatives = @{
     'ENTITY::IS_ENTITY_A_MISSION_ENTITY' = 'exclude mission/random-event peds from adoption'
     'ENTITY::IS_ENTITY_DEAD' = 'fallback dead check'
     'PED::GET_CLOSEST_PED' = 'find nearby ambient ped for adoption'
+    'PED::GET_PED_NEARBY_PEDS' = 'read-only nearby ped list for ambient identity and nameplates'
     'PED::GET_PED_GROUP_INDEX' = 'read player group for recruited companion'
     'PED::GET_PED_RELATIONSHIP_GROUP_HASH' = 'read player relationship group for companion'
     'PED::IS_PED_A_PLAYER' = 'exclude player peds from adoption'

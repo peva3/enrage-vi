@@ -1,6 +1,6 @@
 param(
     [switch]$SkipZip,
-    [string]$Version = '0.1.0-alpha.4'
+    [string]$Version = '0.1.0-alpha.5'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -148,12 +148,16 @@ IN GAME
 - Mouse clicking is not forwarded to phone apps.
 - F8 toggles the enRAGE VI debug panel; F4 opens VISE Menu ->
   Extensions & Custom Menus -> enRAGE VI for fallback actions.
-- Watch <RunnerFolder>\vise.log for [evi] and [phone-kit] lines.
+- Nearby street peds show nameplates; the nearest named ped gets a GREET
+  prompt (press it to greet). F9 antagonizes the nearest named ped.
+- Watch <RunnerFolder>\vise.log for [evi] and [phone-kit] lines; the first
+  named peds log as "named ped: <Name>, <temper> <trade>".
 
 ALPHA NOTES
-- This is a work-in-progress alpha release. Some live checks (PS5 controller
-  navigation in GRUDGE and the full P1-P9 / S1-S9 manual checklist) are still
-  pending. Please report issues using the GitHub issue templates.
+- This is a work-in-progress alpha release. The alpha.5 ambient scan,
+  nameplates and greet/antagonize flow are offline-tested; live in-game
+  verification (including the P1-P9 / S1-S9 / F1-F8 manual checklist) is
+  still pending. Please report issues using the GitHub issue templates.
 - Never upload game files, saves, VODKA/larp binaries or third-party mod
   binaries in issues. Keep a save backup outside the game folder.
 - License: MIT (see LICENSE); third-party notices in THIRD_PARTY_NOTICES.md.

@@ -42,6 +42,45 @@ function Presenter.name_card(record: any, world: any, hour: number?): any
     }
 end
 
+-- First-meeting / known-face card for a person in the people registry.
+function Presenter.person_card(person: any, world: any, hour: number?): any
+    local district = Data.district(person.district_id)
+    local traits = person.traits or {}
+    local lines: { string } = {}
+    lines[1] = string.format("%s %s | %s | %s", person.temper, person.trade or "worker", traits[1] or "?", traits[2] or "?")
+    lines[2] = string.format("%s | %s", district.name, person.quirk or "?")
+    if type(person.family) == "string" and person.family ~= "" then
+        lines[3] = string.format("Family: %s | Needs: %s", person.family, person.need or "money")
+    else
+        lines[3] = string.format("Needs: %s | Goal: %s", person.need or "money", person.goal or "get by")
+    end
+    local disposition = World.person_disposition(person)
+    if World.person_known(person) then
+        lines[#lines + 1] = string.format("%s (standing %d, met %d time%s)", disposition, person.standing or Data.PERSON_STANDING_NEUTRAL, person.met or 0, if (person.met or 0) == 1 then "" else "s")
+        person.rank = person.rank or 4
+        local routine = World.routine_for(person, hour or 12)
+        lines[#lines + 1] = string.format("Routine (%s): %s", routine.period, routine.text)
+    else
+        lines[#lines + 1] = "A stranger on the street."
+    end
+    lines[#lines + 1] = "Prompt: greet | F9: antagonize"
+    return {
+        id = person.id,
+        title = person.name,
+        subtitle = string.format("%s %s in %s", person.temper, person.trade or "worker", district.name),
+        lines = lines,
+    }
+end
+
+-- Compact floating nameplate text.
+function Presenter.person_label(person: any, _world: any?): string
+    local name = person.name or "Stranger"
+    if World.person_known(person) then
+        return string.format("%s - %s (%s)", name, tostring(person.trade or "local"), World.person_disposition(person))
+    end
+    return string.format("%s - %s", name, tostring(person.trade or "local"))
+end
+
 function Presenter.toast_for_event(ev: any, world: any?): string?
     if ev == nil then
         return nil
@@ -89,6 +128,17 @@ function Presenter.toast_for_event(ev: any, world: any?): string?
         return string.format("Message sent to %s (%s).", ev.record_name or "nemesis", tostring(ev.action))
     elseif t == "interrogation" then
         return string.format("%s: %s", ev.record_name or "Suspect", ev.text or "")
+    elseif t == "greet" then
+        return string.format("Greeted %s (%s, standing %d).", ev.person_name or "a local", ev.disposition or "Neutral", ev.standing or 0)
+    elseif t == "antagonize" then
+        return string.format("Antagonized %s (%s, standing %d).", ev.person_name or "a local", ev.disposition or "Wary", ev.standing or 0)
+    elseif t == "witness_spread" then
+        if (ev.count or 0) <= 0 then
+            return nil
+        end
+        return string.format("%d witness%s saw what you did to %s.", ev.count, if ev.count == 1 then "" else "es", ev.source_name or "them")
+    elseif t == "street_response" then
+        return ev.text
     elseif t == "day_advanced" then
         return string.format("Day %d.", ev.day or 0)
     end
@@ -265,6 +315,9 @@ function Presenter.debug_lines(world: any, ctx: any?): { string }
     end
     if c.tracked_name ~= nil then
         lines[#lines + 1] = "Nearest ped tracked: " .. tostring(c.tracked_name)
+    end
+    if c.people ~= nil then
+        lines[#lines + 1] = string.format("People known: %d | Strangers nearby: %d | Signals: %d", c.people or 0, c.strangers or 0, c.signals or 0)
     end
     lines[#lines + 1] = ""
     lines[#lines + 1] = "Top nemeses:"

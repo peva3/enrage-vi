@@ -54,7 +54,7 @@ Build the release archive:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-Expected baseline: **58 tests passing across 24 files**, safety validator clean,
+Expected baseline: **73 tests passing across 29 files**, safety validator clean,
 strict Luau check **0 errors / 0 warnings**, package built in `dist\`.
 
 ## Code and design rules

@@ -8,7 +8,74 @@ While the project is in `0.x`, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
-- Nothing yet since `0.1.0-alpha.4`.
+- Nothing yet since `0.1.0-alpha.5`.
+
+## [0.1.0-alpha.5] - 2026-12-22
+
+Living-world feature buildout: ordinary street peds become named people you can meet,
+greet, antagonize and remember. Offline-verified (73 tests across 29 files); in-game
+verification of the new ambient scan/nameplate/interaction features is pending.
+
+### Added
+
+- **Ambient identity and nameplates:** around the player, nearby eligible human peds
+  get generated names, tempers, trades and quirks (transient until you deal with them).
+  Floating nameplates show strangers within 22 m and known faces within 45 m, nearest
+  first, capped at 8 on screen. A first-meeting card appears when you get within 6 m of
+  a new face (throttled to one card every 3 s).
+- **People registry:** a lightweight persistent registry (max 20, separate from the
+  16-nemesis ambient cap) remembers people you greet, antagonize, witness or hurt.
+  Untouched strangers are forgotten after 4 days; faces linked to nemesis records are
+  protected. Saved as compact `PERSON|...` lines in the `EVIW2` codec; schema 2
+  (alpha.4) saves decode and upgrade automatically (schema 3).
+- **Greet / antagonize interaction:** the nearest named ped within 4.5 m gets a native
+  `GREET <NAME>` prompt. Pressing it raises standing (+8) and plays the `greet` voice
+  context. **F9** antagonizes (-18 standing, `insult`/`taunt` voice); a hostile known
+  face (standing <= 25) is promoted into a full ambient nemesis record with the same
+  name, temper, traits, trade and backstory and a Resentful grudge.
+- **Street response and witnesses:** hostile faces answer with `walk_away`,
+  `talk_back`, `square_up`, `demand_payoff` or `call_backup` based on temper and
+  standing. Assaults, killings and public antagonizing alert up to 4 nearby named
+  witnesses within 26 m: witnesses lose standing, and a witness linked to a nemesis
+  record passes scaled hate to that record.
+- **Proactive signals:** session signal feed (max 24) logs and feeds toasts for first
+  meetings, greetings, antagonizing, street responses, witness spread, promotions,
+  routine sightings, hideout discovery/proximity and daily news. The GRUDGE PULSE tab
+  now shows recent signals, faces you know, People known and Nearby faces counts;
+  new `grudge.people` bridge call returns the registry.
+- **Physical world hooks:** known faces have routine presence per district/period
+  ("Seen around ..." signal when entering their district in that period); being near a
+  district's hideout anchor (45 m) reveals it, shows a hint, and local hideout hits
+  now require standing near the anchor.
+- **Ambient scan native:** `PED::GET_PED_NEARBY_PEDS` added to the audited allowlist
+  (29 natives). It is a read-only query decoded with `vise.memory.read` (RAGE 9
+  managed `scrArray*`: count at +0x10, 16-byte handles from +0x28) and falls back to
+  `PED::GET_CLOSEST_PED` when empty or unavailable. Layout is corroborated by VISE
+  `docs/re-deep/entity-lifecycle-1.0.2.1.md` and VISE Menu `scarlett_runtime.cpp`;
+  live confirmation in game is pending.
+
+### Changed
+
+- Safety holds now also clear the ambient street scan, remove social prompts and
+  suppress nameplates/cards; fast-travel jumps drop the scan.
+- `World.adopt_ambient` accepts need/stress/goal and a quiet flag; promoted people keep
+  their generated identity and lore.
+- `Presenter` adds person cards, compact nameplate labels and greet/antagonize/
+  witness/street-response toasts; F8 debug panel shows People known, Strangers nearby
+  and Signals counts.
+
+### Tests
+
+- 73 passed across 29 files (new: `core_people`, `world_roundtrip_people`,
+  `runtime_people`, `phone_people`, `world_budget_people`); strict Luau validator
+  0 errors / 0 warnings; safety validator OK with 29 audited natives.
+
+### Research
+
+- VISE v0.9.7 (2026-12-22) adds native bottom-right phone notifications, two-way
+  SMS/calls (`phone_comms.luau`) and a social feed SDK (`social_feed.luau`). The local
+  VODKA install is on VISE 0.9.1, so alpha.5 keeps 0.9.1 APIs and phone-kit 0.3.0;
+  optional VISE 0.9.7 notification integration is tracked as backlog item N10.
 
 ## [0.1.0-alpha.4] - 2026-12-21
 
@@ -190,7 +257,8 @@ checks) are still being verified.
 - Saves are per-save VISE blobs; back up your save before testing. No game
   files, runtime binaries or saves are distributed in this repository.
 
-[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.4...HEAD
+[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.5...HEAD
+[0.1.0-alpha.5]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.2

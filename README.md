@@ -4,13 +4,13 @@
   <p><strong>GTA VI Nemesis system &amp; living-world mod for Story Mode.</strong><br>
   A GTA VI-native remake of the RDR2 <strong>enRAGE</strong> design — crews, grudges, gang hideouts and the GRUDGE iFruit phone app.</p>
   <p>
-    <a href="https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.4"><img alt="Status: Alpha / WIP, open for testing" src="https://img.shields.io/badge/status-alpha%20%2F%20WIP%20-%20open%20for%20testing-ec4899?style=flat-square"></a>
-    <a href="https://github.com/peva3/enrage-vi/releases"><img alt="Release: v0.1.0-alpha.4" src="https://img.shields.io/badge/release-v0.1.0--alpha.4-f59e0b?style=flat-square"></a>
+    <a href="https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.5"><img alt="Status: Alpha / WIP, open for testing" src="https://img.shields.io/badge/status-alpha%20%2F%20WIP%20-%20open%20for%20testing-ec4899?style=flat-square"></a>
+    <a href="https://github.com/peva3/enrage-vi/releases"><img alt="Release: v0.1.0-alpha.5" src="https://img.shields.io/badge/release-v0.1.0--alpha.5-f59e0b?style=flat-square"></a>
     <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3da639?style=flat-square"></a>
     <img alt="GTA VI 1.0.2.1" src="https://img.shields.io/badge/GTA%20VI-1.0.2.1-5865F2?style=flat-square">
     <img alt="VISE 0.9.1" src="https://img.shields.io/badge/VISE-0.9.1-6366f1?style=flat-square">
     <img alt="phone-kit 0.3.0" src="https://img.shields.io/badge/phone--kit-0.3.0-f59e0b?style=flat-square">
-    <img alt="Tests: 58 passing" src="https://img.shields.io/badge/tests-58%20passing-10b981?style=flat-square">
+    <img alt="Tests: 73 passing" src="https://img.shields.io/badge/tests-73%20passing-10b981?style=flat-square">
   </p>
   <p>
     <a href="#overview">Overview</a> &middot;
@@ -42,7 +42,7 @@ The mod is built for **GTA VI story mode on build 1.0.2.1** on **VODKA / larp-fa
 
 | | |
 | :--- | :--- |
-| **Status** | **Alpha / WIP — loads in game, open for testing** (`v0.1.0-alpha.4`) |
+| **Status** | **Alpha / WIP — loads in game, open for testing** (`v0.1.0-alpha.5`) |
 | **Game** | GTA VI Xbox Series build `1.0.2.1` (Story Mode only, offline) |
 | **Runner / layer** | [VODKA](https://github.com/skuza-oss/vodka) `0.8.1` on Windows (tested); VISE-enabled larp-family runners supported where VISE runs |
 | **Runtime / framework** | [VISE](https://github.com/letilav0/VISE) `0.9.1` (hot-reloadable Luau) |
@@ -50,14 +50,16 @@ The mod is built for **GTA VI story mode on build 1.0.2.1** on **VODKA / larp-fa
 | **Fallback UI** | F8 debug panel, F4 VISE Menu page, native prompts, toasts, reader panels |
 | **Persistence** | Per-save chunks in VISE save blobs (`EVIW2`, legacy `EVIW1` decode) with read-only fail-safe |
 | **License** | [MIT](LICENSE) (third-party notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)) |
-| **Verification** | 58 offline tests across 24 files; strict Luau validator + 28-native safety validator clean |
+| **Verification** | 73 offline tests across 29 files; strict Luau validator + 29-native safety validator clean. Live in-game checks for the alpha.5 ambient scan/nameplates/greet-antagonize flow are pending user testing |
 
 ---
 
 ## Features
 
-- **Living world** — The city runs on a deterministic daily tick: crews grow product and cash, leaders pursue agendas, wars start, hideouts change hands, and local newspapers cover it all.
-- **Grudges that escalate** — Per-NPC hate, stress, needs and goals drive ambushes, interrogation answers, truces and pay-offs. Survival leaves scars; death leaves a memory.
+- **Every stranger is a person** — Nearby street peds get generated names, tempers and trades with floating nameplates, a first-meeting card and a lightweight persistent people registry (separate from the 16-nemesis cap). Up to 20 people you have dealt with are remembered; untouched strangers fade after 4 days.
+- **Greet or antagonize** — The nearest named ped gets a native `GREET <NAME>` prompt (+standing, `greet` voice); **F9** antagonizes (-standing, `insult`/`taunt` voice). Push a known face to hostile and they square up, talk back, back off, demand payoff or promise backup — and become a full nemesis record with the same identity.
+- **Witnesses and signals** — Assaults, killings and public antagonizing alert up to 4 nearby named witnesses who lose standing and pass hate to linked crew records. First meetings, greetings, responses, promotions, routine sightings, hideout proximity and daily news all feed a signal log, toasts and the GRUDGE PULSE tab.
+- **Living world** — The city runs on a deterministic daily tick: crews grow product and cash, leaders pursue agendas, wars start, hideouts change hands, and local newspapers cover it all. Walking near a district's hideout anchor reveals it; local hideout hits require being there.
 - **Crews, turf and hideouts** — Eight crews with four-rank hierarchies, promotions, succession, agendas, wars and turf. Every home district has a crew hideout with product, cash and guards; hit an operation once per day for loot and heat, or seize a hideout through war.
 - **Street justice and memory** — Kindness lowers hate; threats and violence raise it. When someone dies, a candlelight street memorial is scheduled for the next day and covered in the local paper.
 - **Recruits and allies** — Weaken a nemesis and spare them to turn them into a recruit; call them to roll with you as a companion with crew allies scaling by your hate tier.
@@ -73,7 +75,7 @@ The **GRUDGE** tile sits on the iFruit home screen next to the stock apps. Open 
 
 | Tab | What it covers |
 | :--- | :--- |
-| **Pulse** | Current threat or quiet-streets status, key counts, quick switches, top nemeses and latest street news |
+| **Pulse** | Current threat or quiet-streets status, key counts (including People known / Nearby faces), recent signals, known faces, quick switches, top nemeses and latest street news |
 | **Targets** | Every living record, plus dossiers with traits, backstory, minds, scars, relations, ledger, routines, burner messages, interrogation and recruit |
 | **Crews** | Local hideout with product/cash/guards and the daily hit, hideout intel, crew cards, turf, wars and roster dossiers |
 | **Wire** | District newspaper with prev/next district, latest-first chronicle and street memorial vigils |
@@ -88,6 +90,8 @@ The **GRUDGE** tile sits on the iFruit home screen next to the stock apps. Open 
 | Select | **Cross / A** | **Enter** |
 | Back / close app | **Circle / B** | **Backspace** or **Esc** |
 | Force-close a stuck screen | Hold **Circle / B** for ~1.2 s | — |
+| Greet nearest named ped (within 4.5 m) | Native world prompt | Native world prompt |
+| Antagonize nearest named ped (within ~7 m) | — | **F9** |
 
 - **Mouse clicking is not forwarded** to phone apps; the stock iFruit is a focus/D-pad UI.
 - The bottom-left `enRAGE VI | F8 debug panel` hint has been removed from the game HUD. Press **F8** to toggle the debug panel; it is off by default.
@@ -106,7 +110,7 @@ enRAGE VI is designed to be a guest in story mode, not a second game script:
 - **Vehicle guard:** automatic ambushes are deferred while in a vehicle; manual ambush/recruit-call actions are blocked with a message until back on foot.
 - **Owned actors only:** spawned actors go through VISE `npc_director` with `mission_entity = true` and are cleaned up only through our own directors on resolution, abort, busy gate, reset, reload or unload. Native hints, ambient speech and name tags are suppressed while any safety hold is active.
 - **Save fail-safe:** an existing but unreadable/corrupt `enRAGE VI` save blob puts the runtime in read-only mode (`SAVE READ-ONLY` in F8) instead of overwriting the old world; only an explicit Reset world clears it.
-- **Static validator:** `scripts/validate-safety.ps1` enforces a 28-native allowlist, forbids base-game mutation patterns and mission-flow calls, keeps pure-core modules VISE/native-free, protects the save blob budget (`15` chunks + manifest, `<=3500` bytes/chunk), requires the calm-window markers/options, and limits the phone input patch to three audited `PAD::` natives. It runs automatically from `run-tests.ps1` and `package.ps1`.
+- **Static validator:** `scripts/validate-safety.ps1` enforces a 29-native allowlist (including the read-only `PED::GET_PED_NEARBY_PEDS` list query), forbids base-game mutation patterns and mission-flow calls, keeps pure-core modules VISE/native-free, protects the save blob budget (`15` chunks + manifest, `<=3500` bytes/chunk), requires the calm-window markers/options, and limits the phone input patch to three audited `PAD::` natives. It runs automatically from `run-tests.ps1` and `package.ps1`.
 
 Full design, limits and live test steps: [docs/safety-guardrails.md](docs/safety-guardrails.md). The research behind these guards is in [docs/rdr2-enrage-compatibility-notes.md](docs/rdr2-enrage-compatibility-notes.md). The in-game safety checklist is **S1–S9** in [docs/manual-test-checklist.md](docs/manual-test-checklist.md).
 
@@ -126,7 +130,7 @@ Full design, limits and live test steps: [docs/safety-guardrails.md](docs/safety
 
 ### Quick start (release zip)
 
-1. Download `enrage-vi-v0.1.0-alpha.4.zip` and its `.sha256` from [Releases](https://github.com/peva3/enrage-vi/releases), verify the hash, and extract it.
+1. Download `enrage-vi-v0.1.0-alpha.5.zip` and its `.sha256` from [Releases](https://github.com/peva3/enrage-vi/releases), verify the hash, and extract it.
 2. Install **VISE 0.9.1** into your runner folder (see [VISE](https://github.com/letilav0/VISE) and [INSTALL.md](INSTALL.md)). Close the game.
 3. From the extracted folder, run:
 
@@ -159,7 +163,7 @@ Full design, limits and live test steps: [docs/safety-guardrails.md](docs/safety
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-This writes `dist\enrage-vi-v0.1.0-alpha.4.zip`, its `.sha256`, and the staged folder (all gitignored). See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup.
+This writes `dist\enrage-vi-v0.1.0-alpha.5.zip`, its `.sha256`, and the staged folder (all gitignored). See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup.
 
 ---
 
@@ -194,7 +198,7 @@ Use the [issue templates](https://github.com/peva3/enrage-vi/issues/new/choose) 
 ## Testing
 
 ```powershell
-# offline VISE Mod Test Kit suite + safety validator (expect: 58 passed, 0 failed across 24 files)
+# offline VISE Mod Test Kit suite + safety validator (expect: 73 passed, 0 failed across 29 files)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-tests.ps1 -ViseSdkRoot "<path to extracted VISE Developer SDK>"
 
 # safety validator only (native allowlist, forbidden mutations, pure-core isolation, save budget, phone patch)
@@ -204,8 +208,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\validate-safety.ps1
 python <VISE-Repo>\scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check
 ```
 
-- **Offline tests:** 58 passed, 0 failed across 24 files (core world, encounters, depth, companions, prompts, voice, codec, phone model/runtime, safety guardrails and calm-window/save-fail-safe tests).
-- **Safety validator:** 11 source files checked, 28 audited natives allowlisted, 8 pure modules isolated, save blob budget verified, phone-kit input patch limited to 3 audited PAD natives.
+- **Offline tests:** 73 passed, 0 failed across 29 files (core world, encounters, depth, people/greetings/witnesses, companions, prompts, voice, codec, phone model/runtime/people feed, safety guardrails and calm-window/save-fail-safe tests).
+- **Safety validator:** 11 source files checked, 29 audited natives allowlisted, 8 pure modules isolated, save blob budget verified (including a full people registry), phone-kit input patch limited to 3 audited PAD natives.
 - **Static validation:** 11 `.luau` files checked with 0 errors and 0 warnings.
 - **UI verification:** headless Edge checks at the handset's 345 x 603 CSS viewport with mock snapshots for every tab, dossier, wire mode and action click, plus phone-kit host preview frames.
 - **In-game checklist:** [docs/manual-test-checklist.md](docs/manual-test-checklist.md) (smoke tests M1–M4, GRUDGE P1–P9, safety S1–S9, core loop T1–T8, encounters E1–E9, voice V1–V9). The mod loading in game, the GRUDGE tile/render-target swap and keyboard navigation have been observed live; PS5 controller navigation and the remaining checks are open for alpha testers.
@@ -233,7 +237,7 @@ Contributions and test reports are welcome while the project is in alpha.
 | `mod/enrage_vi.luau` | VISE entry script: wires the runtime, overlay HUD, F8 panel and F4 menu |
 | `mod/lib/evi_*.luau` | Pure domain core, runtime adapter, phone bridge, persistence, voice and JSON helpers |
 | `mod/phone_app/grudge/` | GRUDGE phone-kit app (`app.json`, single-column `index.html`, original `icon.png`) |
-| `mod/tests/` | 24 offline test files (58 tests) |
+| `mod/tests/` | 29 offline test files (73 tests) |
 | `scripts/` | Installers, phone-kit input patch, safety validator, test runner and package script |
 | `third_party/phone-kit/` | phone-kit license/notice texts (dependency, not vendored code) |
 | `docs/` | Architecture, manual test checklist, safety guardrails, RDR2 enRAGE compatibility notes, phone research, gap analysis, test report, voice scoping |
@@ -256,7 +260,7 @@ Contributions and test reports are welcome while the project is in alpha.
 - [docs/gap-analysis.md](docs/gap-analysis.md) — RDR2 → GTA VI adaptation map and remaining GTA-native gaps
 - [docs/voice-acting.md](docs/voice-acting.md) — ambient speech reuse and scoped local voice generation
 - [docs/test-report.md](docs/test-report.md) — offline tests, validator, host preview and UI verification evidence
-- [CHANGELOG.md](CHANGELOG.md) — release history (`v0.1.0-alpha.4`)
+- [CHANGELOG.md](CHANGELOG.md) — release history (`v0.1.0-alpha.5`)
 - [TODO.md](TODO.md) — completed work and next slices
 - [PROJECT.md](PROJECT.md) — repository facts and maintainer notes
 - [SCOPE.md](SCOPE.md) — guiding principle, pillars, deferred list and acceptance status

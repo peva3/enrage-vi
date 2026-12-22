@@ -5,7 +5,43 @@
 - 🔄 In Progress
 - ⬜ Not Started
 
-## Current Phase — GRUDGE phone app delivered, awaiting in-game verification
+## Sprint 7 — Living-world feature buildout (alpha.5, in progress)
+
+**Outcome:** ordinary street peds stop being anonymous scenery. Every nearby human ped gets a
+generated name and a floating nameplate; first meetings show a name card; you can greet or
+antagonize the nearest named ped; people you deal with persist in a lightweight people registry
+(separate from the 16-nemesis ambient cap) and get promoted into full nemesis records when they
+turn hostile; deeds spread to witnesses; street responses play out; proactive signals feed toasts,
+hints and the GRUDGE phone PULSE tab; routines and hideouts get physical proximity hooks.
+
+**Non-goals for this sprint:** paid/cloud services, new GitHub automation, game-file edits, custom
+voice generation, rendered kill-cam, physical hideout interiors, radar blips (still backlog N3/N5/N6).
+
+**Research notes (2026-12-22):**
+- VISE v0.9.7 (2026-12-22) adds native GTA VI bottom-right phone notifications, two-way SMS/calls and
+  the `phone_comms.luau` SDK (BOM: `_PHONE_NOTIFY`, `_SMS_*`, `_PHONE_INCOMING_CALL`), plus
+  `social_feed.luau`. Local VODKA is on VISE 0.9.1; alpha.5 stays on 0.9.1 APIs and keeps
+  phone-kit 0.3.0. Adopting VISE 0.9.7 phone notifications is a tracked follow-up (N10) once the
+  user upgrades the runtime.
+- Ambient ped scanning: VISE docs (`docs/re-deep/entity-lifecycle-1.0.2.1.md`,
+  `plugins/vise-menu/src/scarlett_runtime.cpp`) confirm `PED::GET_PED_NEARBY_PEDS` (read-only,
+  RVA `0x04BCB640`, `"h,buf,i32->"`) writes a RAGE 9 managed `scrArray*` pointer into out[0]:
+  count at `+0x10` (u64, cap 32), 16-byte entity handles from `+0x28`. `vise.memory.read` (present
+  in 0.9.1) decodes it safely; array is reclaimed at next wait so it is copied in the same tick.
+  Falls back to `PED::GET_CLOSEST_PED` when the list is empty. Live confirmation in alpha.5 pending.
+- Wider GTA VI mod scene: VISE 0.9.5-0.9.7 landed phone comms, social feed, wardrobe shops, custom
+  weapons and controller/input fixes; nothing newer supersedes the 1.0.2.1 native profile used here.
+
+| # | Status | Slice | Acceptance | Tests |
+|---|--------|-------|------------|-------|
+| F1 | Done (offline; live pending) | Ambient identity + nameplates + first-meeting cards + lightweight people registry | `World.make_person` generates unique identities; registry separate from nemesis cap (max 20, pruned/forgotten after 4 days); nameplates over nearby strangers (22 m) and known faces (45 m); one first-meeting card per new face (3 s throttle); codec round-trips `PERSON` lines and upgrades schema-2 saves | core_people, world_roundtrip_people, runtime_people, world_budget_people |
+| F2 | Done (offline; live pending) | Greet / antagonize interaction prompt | Nearest named ped within 4.5 m gets a native `GREET <NAME>` prompt; press greets (+8 standing, 4 s per-ped cooldown, voice context `greet`); F9 antagonizes (-18 standing, debounced, voice `insult`/`taunt`/`bye`); hostile known faces (standing <= 25) are promoted into nemesis records preserving identity | core_people, runtime_people |
+| F3 | Done (offline; live pending) | Visible street response + witness spread | Assault/killing/antagonize alerts nearby named witnesses (max 4, 26 m); witnesses lose standing and linked crew records gain scaled hate; street response (`walk_away`/`talk_back`/`square_up`/`demand_payoff`/`call_backup`) plays as signal + speech + hint | core_people, runtime_people |
+| F4 | Done (offline; live pending) | Proactive signals + phone PULSE feed | First meeting, greet, antagonize, witness spread, response, promotion, routine sighting, hideout proximity and day events add timestamped signals (max 24); toasts/hints respect the safety gate; GRUDGE PULSE exposes signals, known faces, people/stranger stats and `grudge.people` | runtime_people, phone_people |
+| F5 | Done (offline; live pending) | Physical world hooks | Known faces have routine presence per district/period (signal "seen around"); hideouts reveal within 45 m of their district anchor with hint/signal and operation hits require standing near the anchor | core_people, runtime_people |
+| F6 | In Progress | Docs, validators, package, alpha.5 release | Allowlist adds `PED::GET_PED_NEARBY_PEDS` (29 natives); gap analysis / manual checklist (F1-F8) / CHANGELOG / README / test report updated honestly; tests + strict Luau + safety validator clean; package + deploy + GitHub release | run-tests.ps1, strict Luau check, package.ps1 |
+
+## Current Phase — feature buildout tracked in Sprint 7 above; earlier GRUDGE delivery awaits in-game verification
 
 | # | Status | Description |
 |---|--------|-------------|
@@ -41,6 +77,7 @@
 | 4 | ✅ | Depth pass + GTA VI-native adaptation: needs/stress/goals, crew agendas, street memorials, war declarations + turf, squads, EVIW2 codec + legacy decode, gap analysis reframed to GTA VI mechanics, 37/37 tests (2026-12-19) |
 | 5 | ✅ | Phone app research + Tier B build: phone-kit 0.3.0 dependency, GRUDGE app (HTML/CSS/JS + original icon), `evi_phone` bridge, runtime helpers, 44/44 tests, host preview + DOM checks (2026-12-19) |
 | 6 | ✅ | Safety guardrails + RDR2 enRAGE compatibility pass: busy gate, calm windows (load/settle/jump/story-scene hold), read-only save fail-safe, validator + 49/49 tests across 24 files, manual checklist S1–S9 (2026-12-19) |
+| 7 | 🔄 | Living-world feature buildout (alpha.5): ambient identity + nameplates + people registry, greet/antagonize prompt + F9, street responses + witnesses, proactive signals + GRUDGE PULSE feed, routine presence + hideout proximity hooks; 73/73 tests across 29 files, strict Luau + safety validator (29 natives) clean, manual checks F1–F8 added; live in-game verification pending user run (2026-12-22) |
 
 ## Voice generation backlog (scoped in `docs/voice-acting.md`; not built yet)
 
@@ -71,5 +108,5 @@
 - Architecture decisions live in `docs/adr/` (ADR-0001 stack accepted; ADR-0002 record-first identity accepted).
 - Every slice carries its tests and updates `TODO.md` in the same commit.
 - Game files, VODKA runtime, Anchor files and the parent `research/` folder are outside this repository and must never be committed here.
-- Project is released under MIT (`LICENSE`); third-party notices remain in `THIRD_PARTY_NOTICES.md` and `third_party/phone-kit/`. Public alpha is `v0.1.0-alpha.4`; never commit game files, runtime binaries, saves or secrets (see `SECURITY.md`).
+- Project is released under MIT (`LICENSE`); third-party notices remain in `THIRD_PARTY_NOTICES.md` and `third_party/phone-kit/`. Public alpha is `v0.1.0-alpha.5`; never commit game files, runtime binaries, saves or secrets (see `SECURITY.md`).
 - GRUDGE phone app depends on third-party **phone-kit 0.3.0** (MIT OR Apache-2.0) and Windows WebView2; see `THIRD_PARTY_NOTICES.md`, `third_party/phone-kit/`, and `scripts/install-phone-kit.ps1`.

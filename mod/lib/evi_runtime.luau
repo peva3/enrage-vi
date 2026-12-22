@@ -64,6 +64,14 @@ local function make_default_hooks(self: any): any
             end
             return false
         end,
+        pressed_antagonize = function(): boolean
+            local v = (vise :: any)
+            if type(v) == "table" and type(v.input) == "table" and type(v.input.just_pressed) == "function" then
+                local ok, down = pcall(v.input.just_pressed, "F9")
+                return ok and down == true
+            end
+            return false
+        end,
         get_player = function(): any?
             if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
                 return nil
@@ -183,6 +191,65 @@ local function make_default_hooks(self: any): any
                 return nil
             end
             return candidate
+        end,
+        -- Read-only nearby ped list for ambient identity and nameplates.
+        -- PED::GET_PED_NEARBY_PEDS ("h,buf,i32->") writes a RAGE 9 managed
+        -- scrArray* into out[0]; layout verified in VISE docs and VISE Menu's
+        -- scarlett_runtime.cpp: count u64 at +0x10, 16-byte handles from +0x28.
+        -- The array is reclaimed at the next wait, so it is copied in the same
+        -- tick with vise.memory.read. Any failure yields an empty list and the
+        -- runtime falls back to the single nearest ped.
+        nearby_peds = function(_x: number, _y: number, _z: number, _radius: number): { string }
+            local out: { string } = {}
+            local v = (vise :: any)
+            if type(v) ~= "table" or type(v.native) ~= "table" or type(v.native.call) ~= "function" or type(v.native.available) ~= "function" or not v.native.available() then
+                return out
+            end
+            if type(buffer) ~= "table" or type(v.memory) ~= "table" or type(v.memory.read) ~= "function" then
+                return out
+            end
+            local ok_ped, player_ped = native_call("PLAYER::PLAYER_PED_ID", "->h")
+            if not ok_ped or type(player_ped) ~= "string" or #player_ped ~= 16 or not v.native.handle_valid(player_ped) then
+                return out
+            end
+            local raw = buffer.create(32)
+            local ok_list = native_call("PED::GET_PED_NEARBY_PEDS", "h,buf,i32->", player_ped, raw, -1)
+            if not ok_list then
+                return out
+            end
+            pcall(function()
+                local lo = buffer.readu32(raw, 0)
+                local hi = buffer.readu32(raw, 4)
+                if lo == 0 and hi == 0 then
+                    return
+                end
+                local addr = hi * 4294967296 + lo
+                local header = v.memory.read(addr, 0x30)
+                if type(header) ~= "buffer" then
+                    return
+                end
+                local count = buffer.readu32(header, 0x10)
+                local count_hi = buffer.readu32(header, 0x14)
+                if count_hi ~= 0 or count == 0 or count > 64 then
+                    return
+                end
+                local elems = v.memory.read(addr + 0x28, count * 16)
+                if type(elems) ~= "buffer" then
+                    return
+                end
+                for i = 0, count - 1 do
+                    local h = buffer.readstring(elems, i * 16, 16)
+                    if type(h) == "string" and #h == 16 and h ~= player_ped then
+                        if type(v.native.handle_valid) ~= "function" or v.native.handle_valid(h) then
+                            local ok_e, exists = native_call("ENTITY::DOES_ENTITY_EXIST", "h->b", h)
+                            if not ok_e or exists == true then
+                                out[#out + 1] = h
+                            end
+                        end
+                    end
+                end
+            end)
+            return out
         end,
         -- Ambient adoption guard: never adopt players, non-humans, mission or
         -- scripted/random-event peds, or peds already riding in vehicles.
@@ -447,6 +514,19 @@ function Runtime.new(opts: any?): any
         display_hold = nil,
         safety_blocks = 0,
         tracked = nil,
+        -- Ambient identity: handle -> { person, dist, pos, card, last_seen }
+        ambient_seen = {},
+        scan_accum = 0.0,
+        scan_interval = if type(o.scan_interval) == "number" and o.scan_interval > 0 then o.scan_interval else 1.0,
+        person_seq = 0,
+        last_meet_card_time = -100.0,
+        pending_antagonize = false,
+        last_antagonize_time = -100.0,
+        -- Proactive signals (session feed for toasts, hints and GRUDGE PULSE).
+        signals = {},
+        signal_seq = 0,
+        last_presence_key = "",
+        hideout_announce_day = 0,
         encounter_handle = nil,
         encounter_ally_handles = {},
         encounter_allies_started = false,
@@ -964,6 +1044,43 @@ function Runtime:_show_name_card(record: any)
     self.name_card = { card = Presenter.name_card(record, self.world, self.current_hour or 12), expires = self.time + 9.0 }
 end
 
+function Runtime:_show_person_card(person: any)
+    if person == nil or self:_safety_hold() ~= nil then
+        return
+    end
+    self.name_card = { card = Presenter.person_card(person, self.world, self.current_hour or 12), expires = self.time + 9.0 }
+end
+
+-- Session feed for proactive signals. Every signal is logged and kept for the
+-- GRUDGE PULSE tab; most also raise a toast (callers that already toast pass
+-- toast_it = false so the player never sees the same line twice).
+function Runtime:_signal(kind: string, title: string, body: string?, toast_it: boolean?)
+    if self.world == nil then
+        return nil
+    end
+    self.signal_seq += 1
+    local sig = {
+        id = self.signal_seq,
+        kind = kind,
+        title = title,
+        body = body or "",
+        day = self.world.day,
+        hour = math.floor(self.current_hour or 12),
+    }
+    local list = self.signals
+    list[#list + 1] = sig
+    while #list > Data.SIGNAL_MAX do
+        table.remove(list, 1)
+    end
+    self:log(string.format("signal [%s] %s%s", kind, title, if body ~= nil and body ~= "" then " - " .. body else ""))
+    if toast_it ~= false then
+        local danger = kind == "response" or kind == "nemesis" or kind == "witness"
+        local text = if body ~= nil and body ~= "" then title .. ": " .. body else title
+        self:_toast(text, if danger then "danger" else "info")
+    end
+    return sig
+end
+
 function Runtime:_hint(title: string, body: string)
     -- Never touch the game's native hint box during missions, cutscenes,
     -- fades or while the player has no control: it can replace a mission hint.
@@ -1248,6 +1365,9 @@ function Runtime:_enter_safety_pause(dismiss_companions: boolean?)
     end
     self:_remove_prompt()
     self.tracked = nil
+    self.ambient_seen = {}
+    self.pending_antagonize = false
+    self.last_presence_key = ""
     self.encounter_escape = 0.0
     self.name_card = nil
 end
@@ -1273,6 +1393,364 @@ function Runtime:_adopt_tracked_ped(handle: string?): any?
         self:log(string.format("adopted ambient ped as %s (%s)", rec.name, rec.id))
     end
     return rec
+end
+
+-- ---------------------------------------------------------------------------
+-- Ambient identity, people registry, greetings and street response
+-- ---------------------------------------------------------------------------
+
+function Runtime:_register_ambient_person(handle: string?): any?
+    if type(handle) ~= "string" then
+        return nil
+    end
+    local entry = self.ambient_seen[handle]
+    if entry == nil or entry.person == nil then
+        return nil
+    end
+    local person = entry.person
+    if type(person.id) == "string" and self.world.people ~= nil and self.world.people[person.id] ~= nil then
+        return self.world.people[person.id]
+    end
+    local registered = World.register_person(self.world, person, self.world.day)
+    if registered ~= nil then
+        if person.linked_record_id ~= nil and registered.linked_record_id == nil then
+            registered.linked_record_id = person.linked_record_id
+        end
+        entry.person = registered
+        self.dirty = true
+    end
+    return registered
+end
+
+-- Turns a named street ped into a full nemesis record, keeping the identity
+-- the player already saw on the nameplate and card.
+function Runtime:_promote_ambient_person(handle: string?): any?
+    if type(handle) ~= "string" then
+        return nil
+    end
+    local entry = self.ambient_seen[handle]
+    if entry == nil or entry.person == nil then
+        return nil
+    end
+    local person = self:_register_ambient_person(handle)
+    if person == nil then
+        return nil
+    end
+    local already = person.linked_record_id ~= nil and self.world.records[person.linked_record_id] ~= nil
+    local rec = World.promote_person(self.world, person.id, { day = self.world.day, quiet = true })
+    if rec == nil then
+        return nil
+    end
+    self.dirty = true
+    entry.person = self.world.people[person.id] or person
+    if self.tracked ~= nil and self.tracked.handle == handle then
+        self.tracked.record_id = rec.id
+    end
+    if not already then
+        self:log(string.format("promoted person %s -> %s (%s)", entry.person.name, rec.id, rec.name))
+        self:_signal("nemesis", entry.person.name .. " is now a nemesis", string.format("A %s %s you crossed in %s.", rec.temper, rec.trade or "local", Data.district(rec.district_id).name))
+    end
+    return rec
+end
+
+function Runtime:_record_for_tracked_handle(handle: string?): any?
+    local entry = if type(handle) == "string" then self.ambient_seen[handle] else nil
+    if entry ~= nil and entry.person ~= nil then
+        local rec = self:_promote_ambient_person(handle)
+        if rec ~= nil then
+            return rec
+        end
+    end
+    return self:_adopt_tracked_ped(handle)
+end
+
+function Runtime:_scan_ambient()
+    local h = self.hooks
+    if self:_safety_hold() ~= nil or self.player == nil then
+        self.ambient_seen = {}
+        return
+    end
+    local handles: { string } = {}
+    if type(h.nearby_peds) == "function" then
+        local ok, list = pcall(h.nearby_peds, self.player.x, self.player.y, self.player.z, Data.SCAN_RADIUS)
+        if ok and type(list) == "table" then
+            for _, handle in ipairs(list) do
+                if type(handle) == "string" and #handle > 0 then
+                    handles[#handles + 1] = handle
+                end
+            end
+        end
+    end
+    if #handles == 0 and type(h.nearest_ped) == "function" then
+        local ok_n, nearest = pcall(h.nearest_ped, self.player.x, self.player.y, self.player.z, Data.SCAN_RADIUS)
+        if ok_n and type(nearest) == "string" and #nearest > 0 then
+            handles[1] = nearest
+        end
+    end
+    local candidates: { any } = {}
+    for _, handle in ipairs(handles) do
+        if not self:_is_own_actor(handle) and self:_ambient_eligible(handle) then
+            local coords: any = nil
+            if type(h.ped_coords) == "function" then
+                local ok_c, value = pcall(h.ped_coords, handle)
+                if ok_c and type(value) == "table" and type(value.x) == "number" and type(value.y) == "number" then
+                    coords = value
+                end
+            end
+            local dist: number? = nil
+            if coords ~= nil then
+                local dx = coords.x - self.player.x
+                local dy = coords.y - self.player.y
+                dist = math.sqrt(dx * dx + dy * dy)
+            end
+            if dist == nil or dist <= Data.SCAN_RADIUS then
+                local dead = false
+                if type(h.ped_dead) == "function" then
+                    local ok_d, value = pcall(h.ped_dead, handle)
+                    dead = ok_d and value == true
+                end
+                local fighting = false
+                if type(h.ped_in_combat) == "function" then
+                    local ok_c, value = pcall(h.ped_in_combat, handle, self.player.ped)
+                    fighting = ok_c and value == true
+                end
+                if not dead and not fighting then
+                    candidates[#candidates + 1] = {
+                        handle = handle,
+                        coords = if coords ~= nil then coords else { x = self.player.x, y = self.player.y, z = self.player.z },
+                        dist = if dist ~= nil then dist else 0.0,
+                    }
+                end
+            end
+        end
+    end
+    table.sort(candidates, function(a, b)
+        if a.dist ~= b.dist then
+            return a.dist < b.dist
+        end
+        return a.handle < b.handle
+    end)
+    local seen: any = {}
+    local taken: { [string]: boolean } = {}
+    for i, c in ipairs(candidates) do
+        if i <= Data.SCAN_MAX then
+            local entry = self.ambient_seen[c.handle]
+            if entry == nil then
+                self.person_seq += 1
+                local model = Data.MODEL_DEFAULT
+                if type(h.ped_model) == "function" then
+                    local ok_m, m = pcall(h.ped_model, c.handle)
+                    if ok_m and type(m) == "string" and #m > 0 then
+                        model = m
+                    end
+                end
+                local seed = math.floor(self.time * 10.0) + self.person_seq * 104729 + self.world.day * 97
+                local person = World.make_person(self.world, seed, {
+                    district_id = self.district_id,
+                    model = model,
+                    taken_names = taken,
+                })
+                entry = { person = person, card = false, first_seen = self.time, handle = c.handle }
+                self:log(string.format("named ped: %s, %s %s", person.name, person.temper, person.trade))
+            end
+            taken[entry.person.name] = true
+            entry.dist = c.dist
+            entry.pos = c.coords
+            entry.last_seen = self.time
+            entry.handle = c.handle
+            if not entry.card and c.dist <= Data.MEET_CARD_DISTANCE and self.time - self.last_meet_card_time >= 3.0 and self.world.active_encounter == nil then
+                entry.card = true
+                self.last_meet_card_time = self.time
+                self:_show_person_card(entry.person)
+                if not World.person_known(entry.person) then
+                    self:_signal("meet", "New face: " .. entry.person.name, string.format("%s %s in %s", entry.person.temper, entry.person.trade, Data.district(entry.person.district_id).name))
+                end
+            end
+            seen[c.handle] = entry
+        end
+    end
+    self.ambient_seen = seen
+    self:_check_presence()
+    self:_check_hideout_proximity()
+end
+
+function Runtime:_social_target(max_dist: number?): any?
+    local best: any = nil
+    local best_d = max_dist or Data.INTERACT_DISTANCE
+    if self:_safety_hold() ~= nil then
+        return nil
+    end
+    for handle, entry in pairs(self.ambient_seen) do
+        if type(handle) == "string" and entry ~= nil and entry.person ~= nil and not self:_is_own_actor(handle) then
+            local d = entry.dist
+            if type(d) == "number" and d <= best_d then
+                if best == nil or d < best.dist or (d == best.dist and handle < best.handle) then
+                    best = { handle = handle, entry = entry, dist = d }
+                    best_d = d
+                end
+            end
+        end
+    end
+    return best
+end
+
+function Runtime:_nearby_witness_ids(exclude_handle: string?, max_dist: number?): { string }
+    local ids: { string } = {}
+    local limit = max_dist or Data.WITNESS_RADIUS
+    local handles: { string } = {}
+    for handle, _ in pairs(self.ambient_seen) do
+        handles[#handles + 1] = handle
+    end
+    table.sort(handles)
+    for _, handle in ipairs(handles) do
+        local entry = self.ambient_seen[handle]
+        if handle ~= exclude_handle and entry ~= nil and entry.person ~= nil and (entry.dist or 999.0) <= limit then
+            local person = self:_register_ambient_person(handle)
+            if person ~= nil then
+                ids[#ids + 1] = person.id
+                if #ids >= Data.WITNESS_MAX then
+                    break
+                end
+            end
+        end
+    end
+    return ids
+end
+
+function Runtime:_spread_witnesses(source_name: string?, kind: string, exclude_handle: string?): any?
+    if self.world.masked then
+        return nil
+    end
+    local ids = self:_nearby_witness_ids(exclude_handle, Data.WITNESS_RADIUS)
+    if #ids == 0 then
+        return nil
+    end
+    local name = source_name or "a local"
+    local spread = World.witness_deed(self.world, kind, name, ids, self.world.day)
+    if spread ~= nil and (spread.count or 0) > 0 then
+        self.dirty = true
+        for _, rev in ipairs(spread.record_events or {}) do
+            self:_toast(Presenter.toast_for_event(rev, self.world), "danger")
+        end
+        self:_signal(
+            "witness",
+            string.format("%d witness%s", spread.count, if spread.count == 1 then "" else "es"),
+            string.format("%s saw what you did to %s.", table.concat(spread.witnesses, ", "), name)
+        )
+        for _, rev in ipairs(spread.record_events or {}) do
+            self:log(string.format("witness hate -> %s: %d", tostring(rev.record_name), rev.new_hate or 0))
+        end
+    end
+    return spread
+end
+
+function Runtime:_act_greet(handle: string)
+    local entry = self.ambient_seen[handle]
+    if entry ~= nil and type(entry.last_greet) == "number" and self.time - entry.last_greet < 4.0 then
+        return
+    end
+    local person = self:_register_ambient_person(handle)
+    if person == nil then
+        return
+    end
+    local ev = World.greet_person(self.world, person.id, self.world.day)
+    if ev == nil then
+        return
+    end
+    if entry ~= nil then
+        entry.last_greet = self.time
+    end
+    self.dirty = true
+    self:_toast(Presenter.toast_for_event(ev, self.world), "info")
+    self:_speak(handle, "greet")
+    self:_show_person_card(person)
+    self:log(string.format("greet (prompt): %s -> standing %d (%s)", person.name, ev.standing, ev.disposition))
+    self:_signal("greet", "Greeted " .. person.name, string.format("%s, standing %d", ev.disposition, ev.standing), false)
+    if ev.known then
+        self:_signal("known", person.name .. " knows your face", string.format("%s %s, %s", person.temper, person.trade, ev.disposition), false)
+    end
+end
+
+function Runtime:_act_antagonize(handle: string)
+    if self.time - self.last_antagonize_time < 0.4 then
+        return
+    end
+    local person = self:_register_ambient_person(handle)
+    if person == nil then
+        return
+    end
+    self.last_antagonize_time = self.time
+    local ev = World.antagonize_person(self.world, person.id, self.world.day)
+    if ev == nil then
+        return
+    end
+    self.dirty = true
+    self:_toast(Presenter.toast_for_event(ev, self.world), "warn")
+    local resp = World.street_response(self.world, person)
+    self:_speak(handle, resp.speech or "insult")
+    self:_show_person_card(person)
+    self:log(string.format("antagonize (F9): %s -> standing %d (%s), response=%s", person.name, ev.standing, ev.disposition, tostring(resp.kind)))
+    self:_signal("antagonize", "Antagonized " .. person.name, string.format("%s, standing %d", ev.disposition, ev.standing), false)
+    if resp.kind ~= "none" then
+        self:_signal("response", "Street response: " .. tostring(resp.kind), resp.text)
+        if resp.kind == "square_up" or resp.kind == "call_backup" then
+            self:_hint("STREET RESPONSE", resp.text)
+        end
+    end
+    local spread = self:_spread_witnesses(person.name, "antagonize", handle)
+    if spread ~= nil and (spread.count or 0) > 0 then
+        self:log(string.format("antagonize witnesses: %d", spread.count))
+    end
+    if ev.hostile then
+        local rec = World.promote_person(self.world, person.id, { day = self.world.day, quiet = true, hate = Data.TIER_RESENTFUL })
+        if rec ~= nil then
+            self:_signal("nemesis", person.name .. " is now a nemesis", string.format("A %s %s who won't let it go.", rec.temper, rec.trade or "local"))
+        end
+    elseif person.linked_record_id ~= nil then
+        local rec = self.world.records[person.linked_record_id]
+        if rec ~= nil and rec.status == "alive" then
+            World.apply_deed(self.world, { kind = "insult", target_id = rec.id, day = self.world.day, witness = true })
+        end
+    end
+end
+
+function Runtime:_check_presence()
+    if self.world == nil then
+        return
+    end
+    local hour = self.current_hour or 12
+    local period_idx = if hour < 12 then 1 elseif hour < 18 then 2 else 3
+    local key = string.format("%s:%d:%d", tostring(self.district_id), period_idx, self.world.day)
+    if key == self.last_presence_key then
+        return
+    end
+    self.last_presence_key = key
+    local present = World.people_present(self.world, self.district_id, hour)
+    if #present > 0 then
+        local first = present[1]
+        self:_signal("presence", "Seen around " .. Data.district(self.district_id).name, string.format("%s is %s", first.name, first.text))
+    end
+end
+
+function Runtime:_check_hideout_proximity()
+    if self.world == nil or self.player == nil then
+        return
+    end
+    local prox = World.hideout_proximity(self.world, self.district_id, self.player.x, self.player.y)
+    if prox == nil or not prox.in_range then
+        return
+    end
+    local hideout = prox.hideout
+    if not hideout.discovered then
+        local revealed = World.reveal_hideout(self.world, hideout.id, self.world.day)
+        hideout = if revealed ~= nil then revealed else hideout
+        self.dirty = true
+        self:_signal("hideout", "Hideout found: " .. tostring(hideout.name), string.format("%s crew stash in %s. Open GRUDGE to hit it.", Data.faction(hideout.faction_id).name, Data.district(self.district_id).name))
+        self:_hint("HIDEOUT FOUND", string.format("%s - open GRUDGE to plan a hit.", tostring(hideout.name)))
+    elseif self.hideout_announce_day ~= self.world.day then
+        self.hideout_announce_day = self.world.day
+        self:_signal("hideout", string.format("Near %s", tostring(hideout.name)), string.format("%s crew: %d guards, %d product, $%d inside.", Data.faction(hideout.faction_id).name, hideout.guards or 0, hideout.product or 0, hideout.cash or 0))
+    end
 end
 
 function Runtime:_nearest_ped_handle(): string?
@@ -1350,13 +1828,21 @@ function Runtime:_advance_day()
     self.dirty = true
     local shown = 0
     for _, ev in ipairs(events) do
-        if ev.type ~= "day_advanced" and shown < 3 then
+        if ev.type ~= "day_advanced" then
             local text = Presenter.toast_for_event(ev, self.world)
-            self:_toast(text, if ev.type == "war_skirmish" then "danger" else "info")
+            if shown < 3 and text ~= nil then
+                self:_toast(text, if ev.type == "war_skirmish" then "danger" else "info")
+            end
+            if shown < 4 and text ~= nil then
+                self:_signal(if ev.type == "war_skirmish" or ev.type == "war_declared" then "war" else "day", string.format("Day %d: %s", self.world.day, ev.type or "news"), text, false)
+            end
             shown += 1
         end
     end
     self:_toast(string.format("Day %d. The city moves on.", self.world.day))
+    self:_signal("day", string.format("Day %d", self.world.day), "The city moves on; newspapers are out and old faces move on.", false)
+    World.forget_people(self.world, self.world.day)
+    self.last_presence_key = ""
     self:log(string.format("day advanced to %d (%d events)", self.world.day, #events))
 end
 
@@ -1480,6 +1966,14 @@ function Runtime:_hit_hideout(hideout_id: string?): (any?, string?)
     if hideout == nil then
         return nil, if hideout_id ~= nil then "hideout_not_found" else "no_hideout_in_district"
     end
+    -- Physical world hook: a local hit needs the player near the hideout's
+    -- district anchor. Remote districts are refused outright by the caller.
+    if hideout_id == nil and self.player ~= nil then
+        local prox = World.hideout_proximity(self.world, self.district_id, self.player.x, self.player.y)
+        if prox == nil or not prox.in_range then
+            return nil, "too_far_from_hideout"
+        end
+    end
     local res, err = World.hit_operation(self.world, hideout.id, self.world.day)
     if res ~= nil then
         self.dirty = true
@@ -1495,6 +1989,8 @@ function Runtime:_action_hit_operation()
     if res == nil then
         if err == "no_hideout_in_district" then
             self:_toast("No faction hideout in this district.", "warn")
+        elseif err == "too_far_from_hideout" then
+            self:_toast("Get closer to the hideout in this district before hitting it.", "warn")
         else
             self:_toast("Operation failed: " .. tostring(err), "warn")
         end
@@ -1752,8 +2248,16 @@ end
 
 function Runtime:_poll_prompt()
     if self:_safety_hold() ~= nil then
+        self.pending_antagonize = false
         self:_remove_prompt()
         return
+    end
+    if self.pending_antagonize then
+        self.pending_antagonize = false
+        local target = self:_social_target(Data.INTERACT_DISTANCE + 2.5)
+        if target ~= nil then
+            self:_act_antagonize(target.handle)
+        end
     end
     local desired: any = nil
     local active = self.world.active_encounter
@@ -1786,13 +2290,25 @@ function Runtime:_poll_prompt()
         end
     end
     if desired == nil then
+        local target = self:_social_target(Data.INTERACT_DISTANCE)
+        if target ~= nil then
+            local person = target.entry.person
+            desired = {
+                kind = "greet",
+                handle = target.handle,
+                record_id = if type(person.id) == "string" then person.id else ("tmp:" .. tostring(person.name)),
+                text = "GREET " .. string.upper(tostring(person.name)),
+            }
+        end
+    end
+    if desired == nil then
         self:_remove_prompt()
         return
     end
     local same = self.prompt ~= nil
         and self.prompt.handle == desired.handle
         and self.prompt.kind == desired.kind
-        and self.prompt.record_id == desired.record_id
+        and (desired.kind == "greet" or self.prompt.record_id == desired.record_id)
     if not same then
         self:_remove_prompt()
         local id: number? = nil
@@ -1817,6 +2333,10 @@ function Runtime:_poll_prompt()
         return
     end
     local p = self.prompt
+    if p.kind == "greet" then
+        self:_act_greet(p.handle)
+        return
+    end
     local rec = self.world.records[p.record_id]
     if rec == nil then
         self:_remove_prompt()
@@ -1856,6 +2376,44 @@ function Runtime:_update_world_labels()
         if rec ~= nil and rec.status == "alive" and (active == nil or self.encounter_handle ~= self.tracked.handle) then
             local label = string.format("%s (%s)", rec.name, Data.tier_name(Data.tier_for_hate(rec.hate)))
             pcall(self.hooks.world_label, self.tracked.handle, label)
+        end
+    end
+    -- Floating nameplates over ordinary named street peds: strangers within
+    -- 22 m, known faces within 45 m, nearest first, at most 8 on screen.
+    local handles: { string } = {}
+    for handle, _ in pairs(self.ambient_seen) do
+        if type(handle) == "string" then
+            handles[#handles + 1] = handle
+        end
+    end
+    table.sort(handles, function(a, b)
+        local da = self.ambient_seen[a].dist or 999.0
+        local db = self.ambient_seen[b].dist or 999.0
+        if da ~= db then
+            return da < db
+        end
+        return a < b
+    end)
+    local shown = 0
+    for _, handle in ipairs(handles) do
+        if shown >= 8 then
+            break
+        end
+        local entry = self.ambient_seen[handle]
+        if entry ~= nil and entry.person ~= nil then
+            local skip = false
+            if active ~= nil and self.encounter_handle == handle then
+                skip = true
+            end
+            if self.tracked ~= nil and self.tracked.handle == handle and self.tracked.record_id ~= nil then
+                skip = true
+            end
+            local d = entry.dist or 999.0
+            local limit = if World.person_known(entry.person) then Data.NAMEPLATE_KNOWN_DISTANCE else Data.NAMEPLATE_STRANGER_DISTANCE
+            if not skip and d <= limit then
+                pcall(self.hooks.world_label, handle, Presenter.person_label(entry.person, self.world))
+                shown += 1
+            end
         end
     end
 end
@@ -1978,6 +2536,11 @@ function Runtime:_process_actions()
             self:_cleanup_companions()
             self.world = World.new({ seed = self.opts.seed or Data.WORLD_SEED })
             self.tracked = nil
+            self.ambient_seen = {}
+            self.signals = {}
+            self.signal_seq = 0
+            self.last_presence_key = ""
+            self.hideout_announce_day = 0
             self.last_encounter_attempt = -100.0
             self.story_scene = nil
             self.story_scene_recent = nil
@@ -2449,7 +3012,7 @@ function Runtime:_poll_ambient(_step: number)
         tracked.assault_logged = true
         local rec = self:_tracked_record()
         if rec == nil and not self.world.masked then
-            rec = self:_adopt_tracked_ped(tracked.handle)
+            rec = self:_record_for_tracked_handle(tracked.handle)
         end
         if rec ~= nil then
             local ev = World.apply_deed(self.world, { kind = "assault", target_id = rec.id, day = self.world.day, witness = true })
@@ -2459,6 +3022,7 @@ function Runtime:_poll_ambient(_step: number)
                 self:_show_name_card(self.world.records[rec.id])
                 self:log(string.format("game deed assault -> %s: hate %d", rec.name, ev.new_hate or 0))
                 self:_speak(tracked.handle, "assault_victim")
+                self:_spread_witnesses(rec.name, "assault", tracked.handle)
             elseif self.world.masked then
                 self:_toast("Masked: no witness saw your face.", "warn")
                 self:log("masked: assault deed ignored")
@@ -2473,7 +3037,7 @@ function Runtime:_poll_ambient(_step: number)
         tracked.kill_logged = true
         local rec = self:_tracked_record()
         if rec == nil and not self.world.masked then
-            rec = self:_adopt_tracked_ped(tracked.handle)
+            rec = self:_record_for_tracked_handle(tracked.handle)
         end
         if rec ~= nil then
             if self.world.masked and rec.status == "alive" then
@@ -2493,6 +3057,7 @@ function Runtime:_poll_ambient(_step: number)
                     self:_toast(Presenter.toast_for_event(ev, self.world), "danger")
                     self:_show_name_card(self.world.records[rec.id])
                     self:log(string.format("game deed killing -> %s", rec.name))
+                    self:_spread_witnesses(rec.name, "killing", tracked.handle)
                 elseif self.world.masked then
                     self:_toast("Masked: no witness saw your face.", "warn")
                     self:log("masked: killing deed ignored")
@@ -2575,6 +3140,8 @@ function Runtime:_poll_game(step: number)
                 if elapsed > 0 and elapsed <= 1.5 and dist > 200.0 then
                     self:log(string.format("safety gate: world jump %.0fm in %.2fs - clearing transient actors", dist, elapsed))
                     self:_start_settle("fast travel / jump", self.jump_settle_seconds)
+                    self.ambient_seen = {}
+                    self.last_presence_key = ""
                     self:_enter_safety_pause(false)
                 end
             end
@@ -2620,11 +3187,17 @@ function Runtime:tick(dt: number)
     if self.panel ~= nil and self.panel.expires <= self.time then
         self.panel = nil
     end
-    -- F8 debug toggle and F4-style menu bridge.
+    -- F8 debug toggle, F9 antagonize nearest named ped, F4-style menu bridge.
     if type(self.hooks.pressed_debug) == "function" then
         local ok, pressed = pcall(self.hooks.pressed_debug)
         if ok and pressed == true then
             self.debug_overlay = not self.debug_overlay
+        end
+    end
+    if type(self.hooks.pressed_antagonize) == "function" then
+        local ok, pressed = pcall(self.hooks.pressed_antagonize)
+        if ok and pressed == true then
+            self.pending_antagonize = true
         end
     end
     if self.bridge ~= nil then
@@ -2645,6 +3218,11 @@ function Runtime:tick(dt: number)
         pcall(function()
             self.companion_cast:tick(step)
         end)
+    end
+    self.scan_accum += step
+    if self.scan_accum >= self.scan_interval then
+        self.scan_accum = 0.0
+        self:_scan_ambient()
     end
     self:_poll_prompt()
     self:_update_world_labels()
@@ -2677,6 +3255,10 @@ function Runtime:get_overlay_state(): any
     for _ in pairs(self.companions) do
         companions_count += 1
     end
+    local stranger_count = 0
+    for _ in pairs(self.ambient_seen or {}) do
+        stranger_count += 1
+    end
     local debug_lines = Presenter.debug_lines(self.world, {
         district_id = self.district_id,
         mission_active = self.mission_active,
@@ -2686,6 +3268,9 @@ function Runtime:get_overlay_state(): any
         prompt_text = if self.prompt ~= nil then self.prompt.text else nil,
         safety_hold = self.display_hold,
         save_readonly = self.save_readonly,
+        people = World.people_count(self.world),
+        strangers = stranger_count,
+        signals = #(self.signals or {}),
     })
     return {
         debug_overlay = self.debug_overlay,

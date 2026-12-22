@@ -738,7 +738,39 @@
         <div class="stat"><b>${esc(stats.recruits == null ? "0" : stats.recruits)}</b><span>Recruits</span></div>
         <div class="stat"><b>${esc(stats.companions == null ? "0" : stats.companions)}</b><span>With you</span></div>
         <div class="stat"><b>${esc(stats.hideouts_found == null ? "–" : stats.hideouts_found)}/${esc(stats.hideouts_total == null ? "–" : stats.hideouts_total)}</b><span>Hideouts found</span></div>
+        <div class="stat"><b>${esc(stats.people == null ? "0" : stats.people)}</b><span>People known</span></div>
+        <div class="stat"><b>${esc(stats.strangers_nearby == null ? "0" : stats.strangers_nearby)}</b><span>Nearby faces</span></div>
       </div>`;
+
+    const signals = arr(p.signals).slice(0, 4);
+    if (signals.length) {
+      html += `<div class="section-title">Signals</div>`;
+      html += signals.map((s) => `
+        <div class="row static">
+          <span class="row-main">
+            <span class="row-sub" style="color:var(--pink);font-weight:700">${esc(String(s.kind || "signal").toUpperCase())} · DAY ${esc(s.day)} · ${String(esc(s.hour)).padStart(2, "0")}:00</span>
+            <span class="row-title" style="margin-top:4px">${esc(s.title)}</span>
+            ${s.body ? `<span class="row-sub">${esc(s.body)}</span>` : ""}
+          </span>
+        </div>`).join("");
+    }
+
+    const people = arr(p.people).slice(0, 4);
+    if (people.length) {
+      html += `<div class="section-title">Faces you know</div>`;
+      html += people.map((f) => `
+        <div class="row static">
+          <span class="row-icon">${esc((f.name || "?").slice(0, 1).toUpperCase())}</span>
+          <span class="row-main">
+            <span class="row-title">${esc(f.name)}${f.linked_record_id ? ' <span class="badge danger">Nemesis</span>' : ""}</span>
+            <span class="row-sub">${esc(f.temper)} · ${esc(f.trade)} · ${esc(f.district)}</span>
+          </span>
+          <span class="row-right">
+            <span class="big">${esc(f.standing)}</span>
+            <span class="tiny">${esc(f.disposition)}</span>
+          </span>
+        </div>`).join("");
+    }
 
     html += `<div class="section-title">Switches</div>
       <div class="btn-grid">

@@ -3,11 +3,36 @@
 
 local Data = {}
 
-Data.SCHEMA_VERSION = 2
+Data.SCHEMA_VERSION = 3
 Data.WORLD_SEED = 20261219
 Data.MODEL_DEFAULT = "a_m_y_skater_01"
 Data.MAX_RECORDS = 64
 Data.MAX_AMBIENT = 16
+-- Lightweight persistent people registry (strangers you have actually dealt
+-- with). Kept separate from the 16-nemesis ambient record cap so the street can
+-- remember faces without crowding out grudges.
+Data.MAX_PEOPLE = 20
+Data.PEOPLE_FORGET_DAYS = 4
+Data.PEOPLE_KNOWN_MET = 3
+Data.PERSON_STANDING_NEUTRAL = 40
+Data.PERSON_STANDING_MIN = 0
+Data.PERSON_STANDING_MAX = 100
+Data.GREET_STANDING = 8
+Data.ANTAGONIZE_STANDING = 18
+Data.WITNESS_STANDING = 6
+Data.HOSTILE_STANDING = 25
+Data.FRIENDLY_STANDING = 60
+-- Street presence / nameplate distances (metres).
+Data.NAMEPLATE_STRANGER_DISTANCE = 22.0
+Data.NAMEPLATE_KNOWN_DISTANCE = 45.0
+Data.MEET_CARD_DISTANCE = 6.0
+Data.INTERACT_DISTANCE = 4.5
+Data.WITNESS_RADIUS = 26.0
+Data.WITNESS_MAX = 4
+Data.HIDEOUT_PROXIMITY = 45.0
+Data.SIGNAL_MAX = 24
+Data.SCAN_RADIUS = 30.0
+Data.SCAN_MAX = 10
 Data.MAX_CHRONICLE = 140
 Data.MAX_DEEDS = 12
 Data.MAX_SCARS = 6

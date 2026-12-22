@@ -14,7 +14,7 @@ enRAGE VI is a **VISE Luau mod** with a **phone-kit** iFruit phone app. It does 
 | **VISE** (VI Script Extender) | `0.9.1` | Required Luau runtime, native bridge, save blobs, F4 menu and phone APIs | [letilav0/VISE](https://github.com/letilav0/VISE) / [VISE docs](https://letilav0.github.io/VISE/) |
 | **phone-kit** | `0.3.0` | Required for the GRUDGE iFruit phone app; our installer downloads it from its official release and verifies SHA-256 | Installed by `install-phone-kit.ps1` ([dazacode/phone-kit](https://github.com/dazacode/phone-kit)) |
 | **Microsoft Edge WebView2 Runtime** | Current | Renders the GRUDGE phone app; usually already present on Windows 11 | Microsoft / Windows Update |
-| **enRAGE VI** | `0.1.0-alpha.4` | This mod | [Releases](https://github.com/peva3/enrage-vi/releases) |
+| **enRAGE VI** | `0.1.0-alpha.5` | This mod | [Releases](https://github.com/peva3/enrage-vi/releases) |
 
 ### Common launchers and tools people use right now
 
@@ -49,13 +49,13 @@ Use whatever folder your runner lives in; the examples below use `C:\Games\GTA-V
 
 ## 2. Install from the release zip (recommended)
 
-1. Download **`enrage-vi-v0.1.0-alpha.4.zip`** and its `.sha256` from
+1. Download **`enrage-vi-v0.1.0-alpha.5.zip`** and its `.sha256` from
    [Releases](https://github.com/peva3/enrage-vi/releases).
 2. Verify the download in PowerShell:
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\enrage-vi-v0.1.0-alpha.4.zip
-   Get-Content .\enrage-vi-v0.1.0-alpha.4.zip.sha256
+   Get-FileHash -Algorithm SHA256 .\enrage-vi-v0.1.0-alpha.5.zip
+   Get-Content .\enrage-vi-v0.1.0-alpha.5.zip.sha256
    ```
 
 3. Extract the zip to a folder, for example `C:\Games\enrage-vi-alpha`.

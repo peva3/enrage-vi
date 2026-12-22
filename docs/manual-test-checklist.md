@@ -1,6 +1,6 @@
 # Manual In-Game Test Checklist (VODKA + VISE)
 
-> Offline suite: **58/58 tests passing across 24 files**, strict Luau validator + safety validator clean (see `docs/test-report.md` and `docs/safety-guardrails.md`). This checklist covers the live in-game run on VODKA or a VISE-enabled larp-family runner, including the base-game safety checks S1-S9. For install paths and requirements see [INSTALL.md](../INSTALL.md); the `C:\Games\GTA-VI\Vodka` paths below are the maintainer's test-machine layout.
+> Offline suite: **73/73 tests passing across 29 files**, strict Luau validator + safety validator clean (see `docs/test-report.md` and `docs/safety-guardrails.md`). The alpha.5 living-world feature checks are **F1-F8** below; they are offline-tested but not yet observed in a live game session. This checklist covers the live in-game run on VODKA or a VISE-enabled larp-family runner, including the base-game safety checks S1-S9. For install paths and requirements see [INSTALL.md](../INSTALL.md); the `C:\Games\GTA-VI\Vodka` paths below are the maintainer's test-machine layout.
 
 ## Current deployment state (test machine, 2026-12-19)
 
@@ -53,6 +53,21 @@ Open the phone in game with **D-pad Up**. The GRUDGE tile is added to the iFruit
 Phone app limitations in this build:
 - Requires **phone-kit 0.3.0** and the Windows WebView2 runtime (installed on this machine). If phone-kit or WebView2 fails, the GRUDGE tile will not appear and the F4/F8 interfaces still work. The host uses ~300–500 MB while an app is open and renders at 15–30 fps (fine for lists/settings).
 - The first GRUDGE build covers the mod menu plus dossiers, burner messages, hideout hits, news/chronicle/vigils, recruits and simulation. Roadmap items not yet in the app: GPS route buttons, callable Contacts/native call screen, reading stock WhatUp messages/reminders (VISE 0.9.1 does not support writing them), and physical hideout/operation scenes.
+
+## Living-world feature checks (F1-F8, alpha.5)
+
+> Watch `vise.log` for `[evi] named ped: <Name>, <temper> <trade>`, `[evi] signal [...]`, `[evi] greet (prompt)`, `[evi] antagonize (F9)` and `[evi] promoted person`. If no `named ped` line appears in free roam after a few seconds, the ambient scan native may not be available on this setup: check for errors and report `vise.log` lines (the mod falls back to the single nearest ped).
+
+| # | Action | Expected |
+| --- | --- | --- |
+| F1 | Free-roam on foot near pedestrians, no mission active | Within a few seconds floating nameplates appear over nearby peds (`<Name> - <trade>`), nearest first, at most ~8; `vise.log` shows `named ped: <Name>, <temper> <trade>`; no errors |
+| F2 | Walk up to a stranger (within ~6 m) | Top-center first-meeting card shows name, temper, trade, traits, quirk, district, `A stranger on the street.` and `Prompt: greet \| F9: antagonize`; one card at a time (throttled ~3 s); `signal [meet]` line logs and a toast appears |
+| F3 | Stand within ~4.5 m of a named ped | Native world prompt `GREET <NAME>` appears on that ped; walking away removes it. GRUDGE PULSE `Nearby faces` count is non-zero |
+| F4 | Press the prompt | Toast `Greeted <Name> (...)`; name card updates to show standing/met; ped plays an ambient greet line (if the voice bank has one); `signal [greet]` logs; GRUDGE PULSE `People known` rises by 1 and the face appears under `Faces you know` |
+| F5 | Press **F9** near a named ped once, wait ~1 s, press F9 again | First press: toast `Antagonized <Name> (Wary/Neutral...)`, ped plays a taunt/insult. Second press: standing turns Hostile, signal `[response]` (square_up / talk_back / walk_away / demand_payoff / call_backup) and toast `Street response: ...`; hint box may appear for square_up/call_backup; a `nemesis` signal logs and the face is promoted into the Targets list with the same name |
+| F6 | Get into a fistfight or shoot the named ped once (no mission) | Existing T1/T2 flow applies, but the adopted nemesis keeps the name shown on the nameplate (`game deed assault -> <Name>`); with another named ped within ~26 m, a `signal [witness]` line logs, the witness loses standing and appears in the registry |
+| F7 | Open **GRUDGE -> PULSE** after F2-F6 | Stat grid shows People known and Nearby faces; Signals section lists recent `meet`/`greet`/`antagonize`/`response`/`witness`/`nemesis` entries with day/hour; Faces you know lists people with standing/disposition and a NEMESIS badge for promoted ones |
+| F8 | Walk to the center of your current district (hideout anchor) | Log/notice `Hideout found: <name>` + `signal [hideout]`; hint box `HIDEOUT FOUND`; then walk ~100 m away and try `Hit local gang hideout` in GRUDGE/F4: refused with a get-closer message; back near the anchor the hit works once per day |
 
 ## Base-game safety checks (S1-S9)
 
