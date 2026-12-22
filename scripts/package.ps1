@@ -1,6 +1,6 @@
 param(
     [switch]$SkipZip,
-    [string]$Version = '0.1.0-alpha.5'
+    [string]$Version = '0.1.0-alpha.6'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -150,11 +150,14 @@ IN GAME
   Extensions & Custom Menus -> enRAGE VI for fallback actions.
 - Nearby street peds show nameplates; the nearest named ped gets a GREET
   prompt (press it to greet). F9 antagonizes the nearest named ped.
+- Encounters open with a standoff: press the TALK DOWN prompt to de-escalate,
+  or F9 to provoke/shake down. F8 shows phase, nerve and settings; toggles for
+  Auto ambush, Calm while wanted and Fists-only live in F4 and GRUDGE LAB.
 - Watch <RunnerFolder>\vise.log for [evi] and [phone-kit] lines; the first
   named peds log as "named ped: <Name>, <temper> <trade>".
 
 ALPHA NOTES
-- This is a work-in-progress alpha release. The alpha.5 ambient scan,
+- This is a work-in-progress alpha release. The alpha.6 encounter flow, wanted-state calm hold and settings toggles, plus the alpha.5 ambient scan,
   nameplates and greet/antagonize flow are offline-tested; live in-game
   verification (including the P1-P9 / S1-S9 / F1-F8 manual checklist) is
   still pending. Please report issues using the GitHub issue templates.

@@ -12,7 +12,7 @@ local Presenter = require("evi_presenter")
 local Phone = {}
 
 Phone.APP_ID = "grudge"
-Phone.VERSION = "0.1.0-alpha.5"
+Phone.VERSION = "0.1.0-alpha.6"
 Phone.MAX_INBOX = 64
 
 local function copy_list(src: { any }?): { any }
@@ -107,6 +107,13 @@ local function settings_snapshot(runtime: any): any
         district = Data.district(runtime.district_id).name,
         day = w.day,
         version = Phone.VERSION,
+        auto_ambush = (runtime.settings or {}).auto_ambush ~= false,
+        calm_while_wanted = (runtime.settings or {}).calm_while_wanted == true,
+        fists_only = ((runtime.settings or {}).fists_only_chance or 0) >= 1.0,
+        fists_only_chance = (runtime.settings or {}).fists_only_chance or 0,
+        standoff_seconds = (runtime.settings or {}).encounter_standoff_seconds or 0,
+        talk_down_enabled = (runtime.settings or {}).talk_down_enabled ~= false,
+        wanted_level = runtime.wanted_level or 0,
     }
 end
 
@@ -188,6 +195,14 @@ function Phone.pulse(runtime: any): any
             squad = 1 + #(active.ally_ids or {}),
             hate = if rec ~= nil then rec.hate else 0,
             tier = if rec ~= nil then tier_of(rec.hate) else "Calm",
+            phase = active.phase or "approach",
+            nerve = active.nerve or 50,
+            nerve_state = World.nerve_state(active.nerve or 50),
+            demand_kind = active.demand_kind or "",
+            demand_text = active.demand_text or "",
+            variant = active.variant or "",
+            fists_only = active.fists_only == true,
+            can_talk_down = active.phase == "standoff" and (runtime.settings or {}).talk_down_enabled ~= false,
         }
     end
     local hideout_total = #(w.hideout_order or {})
@@ -250,6 +265,11 @@ function Phone.pulse(runtime: any): any
             hideouts_total = hideout_total,
             recruits = #(w.recruits or {}),
             companions = companion_count(runtime),
+            loot_cash = (w.stats or {}).loot_cash or 0,
+            loot_product = (w.stats or {}).loot_product or 0,
+            standoffs = (w.stats or {}).standoffs or 0,
+            talked_downs = (w.stats or {}).talked_downs or 0,
+            surrenders = (w.stats or {}).surrenders or 0,
         },
         settings = settings_snapshot(runtime),
     }
@@ -660,6 +680,35 @@ function Phone.action(runtime: any, payload: any): any
     elseif action == "toggle_debug" then
         runtime:_toggle_debug()
         return { ok = true, message = string.format("Debug overlay %s.", if runtime.debug_overlay then "on" else "off"), kind = "info", debug_overlay = runtime.debug_overlay == true }
+    elseif action == "toggle_auto_ambush" then
+        runtime:_toggle_setting("auto_ambush")
+        return { ok = true, message = string.format("Auto ambush %s.", if runtime.settings.auto_ambush then "on" else "off"), kind = "info", auto_ambush = runtime.settings.auto_ambush == true }
+    elseif action == "toggle_calm_wanted" then
+        runtime:_toggle_setting("calm_while_wanted")
+        if not runtime.settings.calm_while_wanted then
+            runtime.wanted_hold = false
+        end
+        return { ok = true, message = string.format("Calm while wanted %s.", if runtime.settings.calm_while_wanted then "on" else "off"), kind = "info", calm_while_wanted = runtime.settings.calm_while_wanted == true }
+    elseif action == "toggle_fists_only" then
+        local on = runtime:_toggle_fists_only()
+        return { ok = true, message = string.format("Fists-only encounters %s.", if on then "on" else "off"), kind = "info", fists_only = on }
+    elseif action == "talk_down" or action == "provoke" then
+        local blocked = hold_blocked(runtime)
+        if blocked ~= nil then
+            return blocked
+        end
+        local active = w.active_encounter
+        if active == nil or active.phase ~= "standoff" then
+            return action_result(false, "No standoff is in progress.", "warn")
+        end
+        if action == "talk_down" and (runtime.settings or {}).talk_down_enabled == false then
+            return action_result(false, "Talking down is disabled in settings.", "warn")
+        end
+        local ev = runtime:_encounter_standoff_action(action)
+        if ev == nil then
+            return action_result(false, "The standoff could not be resolved.", "warn")
+        end
+        return action_result(true, tostring(ev.text or "Standoff resolved."), if action == "provoke" then "danger" else "info")
     elseif action == "simulate_assault" or action == "simulate_kill" or action == "simulate_kindness" then
         local blocked = hold_blocked(runtime)
         if blocked ~= nil then

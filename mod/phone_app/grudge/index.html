@@ -717,11 +717,17 @@
     if (active) {
       const tag = active.record_id ? "button" : "div";
       const attrs = active.record_id ? ` type="button" data-act="open_target" data-id="${esc(active.record_id)}"` : "";
+      const standoff = active.phase === "standoff";
       html += `
         <${tag}${attrs} class="card danger">
-          <span class="badge danger">Hunted</span>
-          <h2 style="margin-top:8px">${esc(active.record_name || "A nemesis")} is coming for you</h2>
-          <p class="lead">${esc(active.tier || "")} · Squad ${esc(active.squad || 1)} · ${esc(active.state || "approaching")}</p>
+          <span class="badge danger">${standoff ? "Standoff" : "Hunted"}</span>
+          <h2 style="margin-top:8px">${esc(active.record_name || "A nemesis")} ${standoff ? "wants a word" : "is coming for you"}</h2>
+          <p class="lead">${esc(active.tier || "")} · Squad ${esc(active.squad || 1)} · ${standoff ? esc(active.demand_text || "Standoff") : esc(active.state || "approaching")}${active.fists_only ? " · Fists only" : ""}</p>
+          ${standoff ? `<p class="lead">Nerve ${esc(active.nerve)} (${esc(active.nerve_state || "")})${active.variant ? " · " + esc(active.variant) : ""}</p>
+          <div class="btn-grid" style="margin-top:8px;margin-bottom:0">
+            <button type="button" class="g-btn small primary" data-act="talk_down" ${active.can_talk_down ? "" : "disabled"}>Talk down</button>
+            <button type="button" class="g-btn small danger" data-act="provoke">Provoke / shake down</button>
+          </div>` : ""}
         </${tag}>`;
     } else {
       html += `
@@ -1114,6 +1120,9 @@
         ${toggleButton("toggle_speech", "Voice reuse", !!s.speech_enabled)}
         ${toggleButton("toggle_name_tags", "Name tags", !!s.name_tags_enabled)}
         ${toggleButton("toggle_debug", "F8 debug panel", !!s.debug_overlay)}
+        ${toggleButton("toggle_auto_ambush", "Auto ambush", s.auto_ambush !== false)}
+        ${toggleButton("toggle_calm_wanted", "Calm while wanted", !!s.calm_while_wanted)}
+        ${toggleButton("toggle_fists_only", "Fists-only encounters", !!s.fists_only)}
       </div>
 
       <div class="section-title">Simulation · debug</div>

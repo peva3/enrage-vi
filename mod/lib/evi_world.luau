@@ -344,6 +344,11 @@ function World.new(opts: any?): any
             encounters_started = 0,
             encounters_resolved = 0,
             kindesses = 0,
+            loot_cash = 0,
+            loot_product = 0,
+            standoffs = 0,
+            talked_downs = 0,
+            surrenders = 0,
         },
     }
     for _, fdef in ipairs(Data.FACTIONS) do
@@ -1194,11 +1199,120 @@ function World.select_encounter(world: any, ctx: any): string?
     return best_id
 end
 
-function World.begin_encounter(world: any, record_id: string, day: number?): any?
+-- Nerve / morale score (0-100): temper, hate, squad imbalance and fists-only.
+function World.nerve_score(rec: any, ctx: any?): number
+    if rec == nil then
+        return 50
+    end
+    local c = ctx or {}
+    local score = 50
+    score += Data.NERVE_TEMPER[rec.temper or "Drifter"] or 0
+    local hate = tonumber(rec.hate) or 0
+    score += math.floor(math.max(0, hate - Data.TIER_RESENTFUL) * 0.4)
+    if (rec.rank or 4) == 1 then
+        score += 10
+    end
+    score += ((tonumber(c.allies) or 0) - (tonumber(c.player_backup) or 0)) * 8
+    if c.fists_only == true then
+        if rec.temper == "Coward" then
+            score -= 8
+        elseif rec.temper == "Hothead" then
+            score += 6
+        end
+    end
+    if score < 0 then
+        score = 0
+    elseif score > 100 then
+        score = 100
+    end
+    return math.floor(score)
+end
+
+function World.nerve_state(score: number): string
+    if score >= Data.NERVE_HOLD then
+        return "hold"
+    elseif score < Data.NERVE_BREAK then
+        return "break"
+    end
+    return "waver"
+end
+
+function World.standoff_demand(world: any, rec: any, allies_count: number?): any
+    local name = if rec ~= nil then tostring(rec.name) else "They"
+    local temper = if rec ~= nil then tostring(rec.temper or "Drifter") else "Drifter"
+    local rank = if rec ~= nil then (rec.rank or 4) else 4
+    if temper == "Greedy" then
+        local amount = 15 + rank * 10
+        return { kind = "toll", amount = amount, text = string.format("%s wants $%d to let it go.", name, amount) }
+    elseif temper == "Hothead" then
+        return { kind = "fight", amount = 0, text = string.format("%s is here to settle it.", name) }
+    elseif temper == "Proud" then
+        return { kind = "apology", amount = 0, text = string.format("%s wants an apology, in front of everyone.", name) }
+    elseif temper == "Coward" then
+        return { kind = "warning", amount = 0, text = string.format("%s is nervous and wants you to walk away. %d with them.", name, math.max(0, allies_count or 0)) }
+    end
+    return { kind = "warning", amount = 0, text = string.format("%s tells you to stay out of %s.", name, Data.district(rec ~= nil and rec.district_id or nil).name) }
+end
+
+function World.encounter_variant(world: any, rec: any, hour: number?): any
+    local list = Data.ENCOUNTER_VARIANTS
+    local h = hour or 12
+    local seed = id_hash(if rec ~= nil then tostring(rec.id) else "x") + h * 7 + (world ~= nil and (world.day or 1) or 1) * 31
+    local idx = (seed % #list) + 1
+    local def = list[idx]
+    local name = if rec ~= nil then tostring(rec.name) else "They"
+    return { id = def.id, label = def.label, text = string.format(def.text, name) }
+end
+
+-- Deterministic fists-only roll for a new encounter (never mutates rng_state).
+function World.roll_fists_only(world: any, rec: any, chance: number?): boolean
+    local p = tonumber(chance) or 0.0
+    if p <= 0 then
+        return false
+    end
+    if p >= 1 then
+        return true
+    end
+    local seed = id_hash(if rec ~= nil then tostring(rec.id) else "x") + (world.day or 1) * 53 + ((world.stats or {}).encounters_started or 0) * 17
+    local rng = Rng.new(seed)
+    return Rng.float(rng) < p
+end
+
+-- Aftermath loot: stripped from the target crew's treasury/stock (not invented).
+function World.aftermath_loot(world: any, rec: any, source: string, day: number?): any
+    local amount = { cash = 0, product = 0 }
+    if rec == nil then
+        return amount
+    end
+    local faction = (world.factions or {})[rec.faction_id]
+    if faction == nil then
+        return amount
+    end
+    local rank = rec.rank or 4
+    local cash = math.min(tonumber(faction.cash) or 0, Data.ENCOUNTER_LOOT_CASH_BY_RANK[rank] or 25)
+    local product = math.min(tonumber(faction.product) or 0, Data.ENCOUNTER_LOOT_PRODUCT_BY_RANK[rank] or 1)
+    cash = math.max(0, math.floor(cash))
+    product = math.max(0, math.floor(product))
+    faction.cash = math.max(0, (tonumber(faction.cash) or 0) - cash)
+    faction.product = math.max(0, (tonumber(faction.product) or 0) - product)
+    if world.stats ~= nil then
+        world.stats.loot_cash = (world.stats.loot_cash or 0) + cash
+        world.stats.loot_product = (world.stats.loot_product or 0) + product
+    end
+    if cash > 0 or product > 0 then
+        World.add_chronicle(world, "loot", string.format("You took $%d and %d product from %s (%s).", cash, product, rec.name, tostring(source)), day or world.day, rec.id)
+    end
+    amount.cash = cash
+    amount.product = product
+    return amount
+end
+
+function World.begin_encounter(world: any, record_id: string, day: number?, opts: any?): any?
     local rec = world.records[record_id]
     if rec == nil or rec.status ~= "alive" or world.active_encounter ~= nil then
         return nil
     end
+    local o = opts or {}
     local d = day or world.day
     -- Squad: higher hate tiers bring allies from the same faction (Vengeful 1, Murderous 2).
     local max_allies = Data.SQUAD_ALLY_BY_TIER[Data.tier_for_hate(rec.hate)] or 0
@@ -1218,6 +1332,12 @@ function World.begin_encounter(world: any, record_id: string, day: number?): any
             end
         end
     end
+    local standoff_seconds = tonumber(o.standoff_seconds) or 0.0
+    local fists_only = o.fists_only == true
+    local variant = World.encounter_variant(world, rec, o.hour)
+    local demand = World.standoff_demand(world, rec, #ally_ids)
+    local backup = math.max(0, math.floor(tonumber(o.player_backup) or 0))
+    local nerve = World.nerve_score(rec, { allies = #ally_ids, player_backup = backup, fists_only = fists_only })
     world.active_encounter = {
         record_id = record_id,
         started_day = d,
@@ -1225,10 +1345,156 @@ function World.begin_encounter(world: any, record_id: string, day: number?): any
         record_name = rec.name,
         district_id = rec.district_id,
         ally_ids = ally_ids,
+        phase = if standoff_seconds > 0 then "standoff" else "approach",
+        fists_only = fists_only,
+        variant = variant.id,
+        variant_text = variant.text,
+        demand_kind = demand.kind,
+        demand_text = demand.text,
+        nerve = nerve,
+        player_backup = backup,
     }
-    world.stats.encounters_started += 1
+    world.stats.encounters_started = (world.stats.encounters_started or 0) + 1
+    if standoff_seconds > 0 then
+        world.stats.standoffs = (world.stats.standoffs or 0) + 1
+    end
     World.add_chronicle(world, "encounter", string.format("%s is coming for you in %s.", rec.name, Data.district(rec.district_id).name), d, record_id)
     return world.active_encounter
+end
+
+local function active_nerve(world: any, active: any, rec: any): (number, string)
+    local score = World.nerve_score(rec, {
+        allies = #(active.ally_ids or {}),
+        player_backup = active.player_backup or 0,
+        fists_only = active.fists_only == true,
+    })
+    active.nerve = score
+    return score, World.nerve_state(score)
+end
+
+-- Prompt press during standoff: de-escalate. A broken or wavering (below
+-- Vengeful) nemesis accepts and the runtime resolves "talked_down"; otherwise
+-- the standoff turns into a fight.
+function World.standoff_talk(world: any, day: number?): any?
+    local active = world.active_encounter
+    if active == nil or active.phase ~= "standoff" then
+        return nil
+    end
+    local rec = world.records[active.record_id]
+    if rec == nil or rec.status ~= "alive" then
+        return nil
+    end
+    local d = day or world.day
+    local score, state = active_nerve(world, active, rec)
+    local accepted = state == "break" or (state ~= "hold" and (rec.hate or 0) < Data.TIER_VENGEFUL)
+    if accepted then
+        return {
+            type = "standoff",
+            action = "talk_down",
+            accepted = true,
+            outcome = "talked_down",
+            record_id = rec.id,
+            record_name = rec.name,
+            nerve = score,
+            nerve_state = state,
+            text = string.format("%s listens and backs down.", rec.name),
+        }
+    end
+    active.phase = "fight"
+    World.add_chronicle(world, "standoff", string.format("%s refused to back down from your standoff in %s.", rec.name, Data.district(rec.district_id).name), d, rec.id)
+    return {
+        type = "standoff",
+        action = "talk_down",
+        accepted = false,
+        record_id = rec.id,
+        record_name = rec.name,
+        nerve = score,
+        nerve_state = state,
+        text = string.format("%s isn't backing down.", rec.name),
+    }
+end
+
+-- F9 during standoff: provoke / shake down. A broken nemesis surrenders and
+-- the runtime resolves "surrendered" (loot, left alive); otherwise a fight.
+function World.standoff_provoke(world: any, day: number?): any?
+    local active = world.active_encounter
+    if active == nil or active.phase ~= "standoff" then
+        return nil
+    end
+    local rec = world.records[active.record_id]
+    if rec == nil or rec.status ~= "alive" then
+        return nil
+    end
+    local d = day or world.day
+    local score, state = active_nerve(world, active, rec)
+    if state == "break" then
+        return {
+            type = "standoff",
+            action = "provoke",
+            accepted = true,
+            outcome = "surrendered",
+            record_id = rec.id,
+            record_name = rec.name,
+            nerve = score,
+            nerve_state = state,
+            text = string.format("%s folds and hands over what they have.", rec.name),
+        }
+    end
+    active.phase = "fight"
+    World.add_chronicle(world, "standoff", string.format("%s squares up after you provoked them in %s.", rec.name, Data.district(rec.district_id).name), d, rec.id)
+    return {
+        type = "standoff",
+        action = "provoke",
+        accepted = false,
+        escalated = true,
+        record_id = rec.id,
+        record_name = rec.name,
+        nerve = score,
+        nerve_state = state,
+        text = if active.fists_only == true
+            then string.format("%s squares up for a fistfight.", rec.name)
+            else string.format("%s squares up, done talking.", rec.name),
+    }
+end
+
+-- Standoff timer expiry: a broken nerve yields "backed_down"; otherwise the
+-- standoff turns into a fight (returns outcome = nil).
+function World.standoff_expire(world: any, day: number?): any?
+    local active = world.active_encounter
+    if active == nil or active.phase ~= "standoff" then
+        return nil
+    end
+    local rec = world.records[active.record_id]
+    if rec == nil or rec.status ~= "alive" then
+        return nil
+    end
+    local score, state = active_nerve(world, active, rec)
+    if state == "break" then
+        return {
+            type = "standoff",
+            action = "expire",
+            outcome = "backed_down",
+            record_id = rec.id,
+            record_name = rec.name,
+            nerve = score,
+            nerve_state = state,
+            text = string.format("%s loses their nerve and walks away.", rec.name),
+        }
+    end
+    active.phase = "fight"
+    return {
+        type = "standoff",
+        action = "expire",
+        outcome = nil,
+        escalated = true,
+        record_id = rec.id,
+        record_name = rec.name,
+        nerve = score,
+        nerve_state = state,
+        text = if active.fists_only == true
+            then string.format("%s puts up their fists.", rec.name)
+            else string.format("%s makes their move.", rec.name),
+    }
 end
 
 function World.resolve_encounter(world: any, outcome: string, day: number?): any?
@@ -1238,27 +1504,58 @@ function World.resolve_encounter(world: any, outcome: string, day: number?): any
     end
     local rec = world.records[active.record_id]
     local d = day or world.day
-    if outcome ~= "killed" and outcome ~= "survived" and outcome ~= "escaped" and outcome ~= "player_died" and outcome ~= "aborted" then
+    local valid = {
+        killed = true, survived = true, escaped = true, player_died = true, aborted = true,
+        talked_down = true, backed_down = true, surrendered = true,
+    }
+    if not valid[outcome] then
         return nil
     end
+    local phase_before = active.phase
+    local fists_only = active.fists_only == true
+    local variant = active.variant
+    local demand_text = active.demand_text
     world.active_encounter = nil
     if rec == nil then
         return nil
     end
-    local cooldown_days = if outcome == "aborted" then 1 else 2
+    local cooldown_days = if outcome == "aborted" then 1 elseif outcome == "talked_down" then 3 else 2
     world.cooldowns[rec.id] = d + cooldown_days
-    world.stats.encounters_resolved += 1
+    world.stats.encounters_resolved = (world.stats.encounters_resolved or 0) + 1
     local event: any = {
         type = "encounter_resolved",
         outcome = outcome,
         record_id = rec.id,
         record_name = rec.name,
         district_id = rec.district_id,
+        phase = phase_before,
+        fists_only = fists_only,
+        variant = variant,
+        demand_text = demand_text,
     }
     if outcome == "killed" then
         local death = World.kill_record(world, rec.id, "player_encounter", d)
         event.death = death
+        local loot = World.aftermath_loot(world, rec, "killed", d)
+        event.loot_cash = loot.cash
+        event.loot_product = loot.product
         World.add_chronicle(world, "encounter", string.format("You killed %s in %s.", rec.name, Data.district(rec.district_id).name), d, rec.id)
+    elseif outcome == "talked_down" then
+        rec.hate = clamp((rec.hate or 0) - 5, 0, 100)
+        rec.last_day = d
+        world.stats.talked_downs = (world.stats.talked_downs or 0) + 1
+        World.add_chronicle(world, "standoff", string.format("%s backed down after a standoff in %s.", rec.name, Data.district(rec.district_id).name), d, rec.id)
+    elseif outcome == "backed_down" then
+        world.stats.talked_downs = (world.stats.talked_downs or 0) + 1
+        World.add_chronicle(world, "standoff", string.format("%s lost their nerve and walked away in %s.", rec.name, Data.district(rec.district_id).name), d, rec.id)
+    elseif outcome == "surrendered" then
+        world.stats.surrenders = (world.stats.surrenders or 0) + 1
+        local loot = World.aftermath_loot(world, rec, "surrendered", d)
+        event.loot_cash = loot.cash
+        event.loot_product = loot.product
+        local ev = apply_hate_only(world, { kind = "threaten", target_id = rec.id, day = d, scale = 0.5, witness = true, note = "surrendered after standoff" })
+        event.deed = ev
+        World.add_chronicle(world, "standoff", string.format("%s surrendered to you in %s.", rec.name, Data.district(rec.district_id).name), d, rec.id)
     elseif outcome == "survived" then
         local scar = Data.SCAR_NAMES[(#rec.scars % #Data.SCAR_NAMES) + 1]
         rec.scars[#rec.scars + 1] = scar

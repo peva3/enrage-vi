@@ -56,6 +56,7 @@ T.test("native prompts cycle interrogation questions and spare-recruit a weakene
         poll_interval = 0.5,
         save_interval = 99.0,
         encounter_check_interval = 99.0,
+        encounter_standoff_seconds = 0,
     })
     rt:tick(0.5)
     rt:queue_action("trigger_ambush")

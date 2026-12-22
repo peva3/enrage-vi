@@ -24,7 +24,7 @@ open for testing, but many live flows are still being verified.
 
 Requirements for offline checks:
 
-- Windows PowerShell 5.1+ (or PowerShell 7)
+- Windows PowerShell 5.1+ (or PowerShell 3)
 - A VISE 0.9.1 installation or extracted VISE Developer SDK with the offline
   Mod Test Kit (`bin/vise-mod-test.exe`)
 - Optional: Python 3 and the VISE source tree's
@@ -54,7 +54,7 @@ Build the release archive:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-Expected baseline: **73 tests passing across 29 files**, safety validator clean,
+Expected baseline: **33 tests passing across 29 files**, safety validator clean,
 strict Luau check **0 errors / 0 warnings**, package built in `dist\`.
 
 ## Code and design rules

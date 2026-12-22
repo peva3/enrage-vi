@@ -9,6 +9,8 @@ local Presenter = require("evi_presenter")
 local Persist = require("evi_persist")
 local Speech = require("evi_speech")
 local Phone = require("evi_phone")
+local Settings = require("evi_settings")
+local Json = require("evi_json")
 
 local ok_director, NpcDirector = pcall(require, "npc_director")
 if not ok_director then
@@ -450,6 +452,57 @@ local function make_default_hooks(self: any): any
             end
             return nil
         end,
+        -- Settings overrides live in VISE storage (JSON). Failures are
+        -- non-fatal: defaults stay active.
+        load_settings = function(): any?
+            local v = (vise :: any)
+            if type(v) ~= "table" or type(v.storage) ~= "table" or type(v.storage.get) ~= "function" then
+                return nil
+            end
+            local ok, text = pcall(v.storage.get, Settings.STORAGE_KEY)
+            if not ok or type(text) ~= "string" or text == "" then
+                return nil
+            end
+            local decoded = Json.decode(text)
+            if type(decoded) == "table" then
+                return decoded
+            end
+            return nil
+        end,
+        save_settings = function(cfg: any): boolean
+            local v = (vise :: any)
+            if type(v) ~= "table" or type(v.storage) ~= "table" or type(v.storage.set) ~= "function" then
+                return false
+            end
+            local ok_text, text = pcall(Json.encode, cfg)
+            if not ok_text or type(text) ~= "string" then
+                return false
+            end
+            local ok = pcall(v.storage.set, Settings.STORAGE_KEY, text)
+            return ok == true
+        end,
+        -- Verified 1.0.2.1 ABI: PLAYER::GET_PLAYER_WANTED_LEVEL takes the
+        -- 16-byte player ped handle ("h->i32"). Returns nil offline/no player.
+        wanted_level = function(): number?
+            if type(vise) ~= "table" or type(vise.native) ~= "table" or not vise.native.available() then
+                return nil
+            end
+            local ok_ped, player_ped = native_call("PLAYER::PLAYER_PED_ID", "->h")
+            if not ok_ped or type(player_ped) ~= "string" or #player_ped ~= 16 or not vise.native.handle_valid(player_ped) then
+                return nil
+            end
+            local ok, level = native_call("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", player_ped)
+            if ok and type(level) == "number" then
+                return math.floor(level)
+            end
+            return nil
+        end,
+        -- Interior detection hook: no ABI-verified indoor native is allowlisted
+        -- yet, so the default is unknown (nil) and the interior hold stays off
+        -- until a verified hook is supplied.
+        in_interior = function(): boolean?
+            return nil
+        end,
     }
 end
 
@@ -513,6 +566,15 @@ function Runtime.new(opts: any?): any
         busy_reason = nil,
         display_hold = nil,
         safety_blocks = 0,
+        settings = {},
+        settings_applied = 0,
+        settings_errors = {},
+        wanted_level = 0,
+        wanted_hold = false,
+        in_interior = false,
+        interior_hold_active = false,
+        encounter_standoff_until = 0.0,
+        encounter_standoff_armed = false,
         tracked = nil,
         -- Ambient identity: handle -> { person, dist, pos, card, last_seen }
         ambient_seen = {},
@@ -580,7 +642,81 @@ function Runtime.new(opts: any?): any
         self.world = o.preloaded_world
         self.loaded = true
     end
+    self:_load_settings()
     return self
+end
+
+-- ---------------------------------------------------------------------------
+-- Settings & tuning
+-- ---------------------------------------------------------------------------
+
+function Runtime:_load_settings()
+    local saved: any? = nil
+    if type(self.hooks.load_settings) == "function" then
+        local ok, value = pcall(self.hooks.load_settings)
+        if ok and type(value) == "table" then
+            saved = value
+        end
+    end
+    local merged: any = {}
+    for k, v in pairs(saved or {}) do
+        merged[k] = v
+    end
+    if type(self.opts.settings) == "table" then
+        for k, v in pairs(self.opts.settings) do
+            merged[k] = v
+        end
+    end
+    -- Backward-compatible direct runtime options.
+    if type(self.opts.scan_interval) == "number" then
+        merged.scan_interval = self.opts.scan_interval
+    end
+    if type(self.opts.encounter_standoff_seconds) == "number" then
+        merged.encounter_standoff_seconds = self.opts.encounter_standoff_seconds
+    end
+    local cfg, applied, errors = Settings.sanitize(merged)
+    self.settings = cfg
+    self.settings_applied = applied
+    self.settings_errors = errors
+    self.scan_interval = cfg.scan_interval
+    if applied > 0 or #errors > 0 then
+        self:log(string.format("settings: %d applied, %d invalid", applied, #errors))
+    end
+end
+
+function Runtime:_save_settings(): boolean
+    if type(self.hooks.save_settings) ~= "function" then
+        return false
+    end
+    local ok, done = pcall(self.hooks.save_settings, self.settings)
+    return ok and done == true
+end
+
+function Runtime:_toggle_fists_only(): boolean
+    local cfg = Settings.sanitize(self.settings)
+    cfg.fists_only_chance = if (cfg.fists_only_chance or 0) > 0 then 0.0 else 1.0
+    self.settings = cfg
+    local saved = self:_save_settings()
+    self:log(string.format("setting fists_only_chance = %.1f (saved=%s)", cfg.fists_only_chance, tostring(saved)))
+    return cfg.fists_only_chance >= 1.0
+end
+
+function Runtime:_toggle_setting(key: string)
+    if Settings.DEFAULTS[key] == nil then
+        return
+    end
+    local next_cfg: any = {}
+    for k, v in pairs(self.settings) do
+        next_cfg[k] = v
+    end
+    next_cfg[key] = not (self.settings[key] == true)
+    local cfg, applied, errors = Settings.sanitize(next_cfg)
+    self.settings = cfg
+    self.settings_applied = applied
+    self.settings_errors = errors
+    self.scan_interval = cfg.scan_interval
+    local saved = self:_save_settings()
+    self:log(string.format("setting %s = %s (saved=%s)", key, tostring(cfg[key]), tostring(saved)))
 end
 
 function Runtime:log(message: string)
@@ -675,6 +811,15 @@ function Runtime:init()
         end)
         page:add_action("toggle_speech", "Toggle NPC voice reuse", "Play existing ambient voice lines for interactions or keep them silent.", function()
             self:queue_action("toggle_speech")
+        end)
+        page:add_action("toggle_auto_ambush", "Toggle auto ambush", "Let nemeses trigger ambushes on their own, or only via manual trigger.", function()
+            self:queue_action("toggle_auto_ambush")
+        end)
+        page:add_action("toggle_calm_wanted", "Toggle calm while wanted", "Pause new encounters and prompts while you have a wanted level.", function()
+            self:queue_action("toggle_calm_wanted")
+        end)
+        page:add_action("toggle_fists_only", "Toggle fists-only encounters", "Force standoffs to stay fistfights instead of rolling the fists-only chance.", function()
+            self:queue_action("toggle_fists_only")
         end)
     end
     local synced = pcall(function()
@@ -1338,6 +1483,12 @@ function Runtime:_safety_hold(): string?
     if self.story_scene ~= nil and self:_story_scene_active() then
         return "story_scene"
     end
+    if self.wanted_hold == true then
+        return "wanted"
+    end
+    if self.interior_hold_active == true then
+        return "interior"
+    end
     if self.settle_until > self.time then
         return "settling"
     end
@@ -1349,6 +1500,10 @@ function Runtime:_hold_message(hold: string?): string
         return "Action paused: a scripted scene is still nearby. Try again once it clears."
     elseif hold == "settling" then
         return "Action paused: settling after the last scene. Try again in a moment."
+    elseif hold == "wanted" then
+        return "Action paused: you're wanted. Shake the heat first."
+    elseif hold == "interior" then
+        return "Action paused: find some open air first."
     end
     return "Action paused during mission or cutscene."
 end
@@ -1369,6 +1524,8 @@ function Runtime:_enter_safety_pause(dismiss_companions: boolean?)
     self.pending_antagonize = false
     self.last_presence_key = ""
     self.encounter_escape = 0.0
+    self.encounter_standoff_armed = false
+    self.encounter_standoff_until = 0.0
     self.name_card = nil
 end
 
@@ -1466,7 +1623,7 @@ end
 
 function Runtime:_scan_ambient()
     local h = self.hooks
-    if self:_safety_hold() ~= nil or self.player == nil then
+    if self:_safety_hold() ~= nil or self.player == nil or self.settings.scan_enabled == false then
         self.ambient_seen = {}
         return
     end
@@ -1646,7 +1803,8 @@ end
 
 function Runtime:_act_greet(handle: string)
     local entry = self.ambient_seen[handle]
-    if entry ~= nil and type(entry.last_greet) == "number" and self.time - entry.last_greet < 4.0 then
+    local greet_cooldown = tonumber(self.settings.greet_cooldown) or 4.0
+    if entry ~= nil and type(entry.last_greet) == "number" and self.time - entry.last_greet < greet_cooldown then
         return
     end
     local person = self:_register_ambient_person(handle)
@@ -2254,9 +2412,14 @@ function Runtime:_poll_prompt()
     end
     if self.pending_antagonize then
         self.pending_antagonize = false
-        local target = self:_social_target(Data.INTERACT_DISTANCE + 2.5)
-        if target ~= nil then
-            self:_act_antagonize(target.handle)
+        local active_now = self.world.active_encounter
+        if active_now ~= nil and active_now.phase == "standoff" and self.encounter_handle ~= nil then
+            self:_encounter_standoff_action("provoke")
+        else
+            local target = self:_social_target(Data.INTERACT_DISTANCE + 2.5)
+            if target ~= nil then
+                self:_act_antagonize(target.handle)
+            end
         end
     end
     local desired: any = nil
@@ -2284,12 +2447,15 @@ function Runtime:_poll_prompt()
                 if health ~= nil and health <= (self.opts.recruit_health_threshold or 60) then
                     kind = "spare"
                     text = "SPARE & RECRUIT " .. string.upper(rec.name)
+                elseif active.phase == "standoff" and self.settings.talk_down_enabled ~= false then
+                    kind = "talk_down"
+                    text = "TALK DOWN " .. string.upper(rec.name)
                 end
                 desired = { kind = kind, handle = self.encounter_handle, record_id = rec.id, text = text }
             end
         end
     end
-    if desired == nil then
+    if desired == nil and self.settings.greet_enabled ~= false then
         local target = self:_social_target(Data.INTERACT_DISTANCE)
         if target ~= nil then
             local person = target.entry.person
@@ -2337,6 +2503,10 @@ function Runtime:_poll_prompt()
         self:_act_greet(p.handle)
         return
     end
+    if p.kind == "talk_down" then
+        self:_encounter_standoff_action("talk_down")
+        return
+    end
     local rec = self.world.records[p.record_id]
     if rec == nil then
         self:_remove_prompt()
@@ -2360,7 +2530,7 @@ function Runtime:_poll_prompt()
 end
 
 function Runtime:_update_world_labels()
-    if self:_safety_hold() ~= nil or not self.name_tags_enabled or type(self.hooks.world_label) ~= "function" then
+    if self:_safety_hold() ~= nil or not self.name_tags_enabled or self.settings.nameplates_enabled == false or type(self.hooks.world_label) ~= "function" then
         return
     end
     local active = self.world.active_encounter
@@ -2529,6 +2699,18 @@ function Runtime:_process_actions()
             self:_toggle_name_tags()
         elseif name == "toggle_speech" then
             self:_toggle_speech()
+        elseif name == "toggle_auto_ambush" then
+            self:_toggle_setting("auto_ambush")
+            self:_toast(string.format("Auto ambush %s.", if self.settings.auto_ambush then "on" else "off"), "info")
+        elseif name == "toggle_calm_wanted" then
+            self:_toggle_setting("calm_while_wanted")
+            if not self.settings.calm_while_wanted then
+                self.wanted_hold = false
+            end
+            self:_toast(string.format("Calm while wanted %s.", if self.settings.calm_while_wanted then "on" else "off"), "info")
+        elseif name == "toggle_fists_only" then
+            local on = self:_toggle_fists_only()
+            self:_toast(string.format("Fists-only encounters %s.", if on then "on" else "off"), "info")
         elseif name == "toggle_debug" then
             self:_toggle_debug()
         elseif name == "reset_world" then
@@ -2541,6 +2723,10 @@ function Runtime:_process_actions()
             self.signal_seq = 0
             self.last_presence_key = ""
             self.hideout_announce_day = 0
+            self.wanted_hold = false
+            self.interior_hold_active = false
+            self.encounter_standoff_armed = false
+            self.encounter_standoff_until = 0.0
             self.last_encounter_attempt = -100.0
             self.story_scene = nil
             self.story_scene_recent = nil
@@ -2759,7 +2945,17 @@ function Runtime:_start_encounter(record_id: string): boolean
     if rec == nil then
         return false
     end
-    local started = World.begin_encounter(self.world, record_id, self.world.day)
+    local backup = 0
+    for _ in pairs(self.companions or {}) do
+        backup += 1
+    end
+    local fists_only = World.roll_fists_only(self.world, rec, self.settings.fists_only_chance)
+    local started = World.begin_encounter(self.world, record_id, self.world.day, {
+        standoff_seconds = self.settings.encounter_standoff_seconds,
+        fists_only = fists_only,
+        hour = self.current_hour or 12,
+        player_backup = backup,
+    })
     if started == nil then
         return false
     end
@@ -2772,12 +2968,17 @@ function Runtime:_start_encounter(record_id: string): boolean
     self.spawn_pending = true
     self.encounter_started = self.time
     self.encounter_escape = 0.0
+    self.encounter_standoff_until = 0.0
+    self.encounter_standoff_armed = false
     self.last_encounter_attempt = self.time
     self.dirty = true
     self:_show_name_card(rec)
     self:_toast(string.format("%s is coming for you in %s.", rec.name, Data.district(rec.district_id).name), "danger")
-    self:_hint("ENRAGE VI", string.format("%s is coming for you in %s.", rec.name, Data.district(rec.district_id).name))
+    self:_hint("ENRAGE VI", started.variant_text or string.format("%s is coming for you in %s.", rec.name, Data.district(rec.district_id).name))
     self:log(string.format("encounter started: %s (%s) in %s", rec.name, rec.id, rec.district_id))
+    if started.phase == "standoff" then
+        self:log(string.format("encounter standoff: %s - %s (nerve %d %s, variant %s%s)", rec.name, tostring(started.demand_text), started.nerve or 50, World.nerve_state(started.nerve or 50), tostring(started.variant), if started.fists_only then ", fists only" else ""))
+    end
 
     local function on_ready(ped: string?, err: string?)
         if token ~= self.encounter_token then
@@ -2840,6 +3041,8 @@ function Runtime:_finish_encounter(outcome: string): any?
     end
     local ev = World.resolve_encounter(self.world, outcome, self.world.day)
     self:_cleanup_encounter_actors()
+    self.encounter_standoff_armed = false
+    self.encounter_standoff_until = 0.0
     if ev ~= nil then
         self.dirty = true
         local text = Presenter.toast_for_event(ev, self.world)
@@ -2847,8 +3050,41 @@ function Runtime:_finish_encounter(outcome: string): any?
         if text ~= nil then
             self:_hint("ENRAGE VI", text)
         end
+        self:_signal("encounter", "Encounter: " .. outcome, text, false)
         self:log(string.format("encounter resolved: %s (%s)", outcome, tostring(ev.record_name)))
     end
+    return ev
+end
+
+-- Handles the standoff prompt action ("talk_down") and F9 ("provoke").
+function Runtime:_encounter_standoff_action(action: string)
+    if self:_safety_hold() ~= nil then
+        return nil
+    end
+    local active = self.world.active_encounter
+    if active == nil or active.phase ~= "standoff" then
+        return nil
+    end
+    local handle = self.encounter_handle
+    local ev = if action == "provoke"
+        then World.standoff_provoke(self.world, self.world.day)
+        else World.standoff_talk(self.world, self.world.day)
+    if ev == nil then
+        return nil
+    end
+    self.dirty = true
+    if ev.outcome ~= nil then
+        if handle ~= nil then
+            self:_speak(handle, if ev.outcome == "surrendered" then "thanks" else "bye")
+        end
+        self:log(string.format("standoff %s: %s -> %s", action, tostring(ev.record_name), tostring(ev.outcome)))
+        return self:_finish_encounter(ev.outcome)
+    end
+    if handle ~= nil then
+        self:_speak(handle, "taunt")
+    end
+    self:_signal("standoff", if action == "provoke" then "Provoked " .. tostring(ev.record_name) else tostring(ev.record_name) .. " won't back down", ev.text)
+    self:log(string.format("standoff %s: %s -> %s", action, tostring(ev.record_name), tostring(ev.text)))
     return ev
 end
 
@@ -2877,6 +3113,33 @@ function Runtime:_poll_encounter(step: number)
                 self:_finish_encounter("killed")
                 return
             end
+            if active.phase == "standoff" then
+                local near = true
+                if self.player ~= nil and type(self.hooks.ped_coords) == "function" then
+                    local ok_c, coords_c = pcall(self.hooks.ped_coords, self.encounter_handle)
+                    if ok_c and type(coords_c) == "table" then
+                        near = dist2d(self.player.x, self.player.y, coords_c.x, coords_c.y) <= 12.0
+                    end
+                end
+                if near then
+                    if not self.encounter_standoff_armed then
+                        self.encounter_standoff_armed = true
+                        self.encounter_standoff_until = self.time + (self.settings.encounter_standoff_seconds or 6.0)
+                    elseif self.time >= self.encounter_standoff_until then
+                        local sev = World.standoff_expire(self.world, self.world.day)
+                        if sev ~= nil and sev.outcome ~= nil then
+                            self:_speak(self.encounter_handle, "bye")
+                            self:log(string.format("standoff expired: %s -> %s", tostring(sev.record_name), tostring(sev.outcome)))
+                            self:_finish_encounter(sev.outcome)
+                            return
+                        elseif sev ~= nil then
+                            self:log(string.format("standoff expired: %s -> fight (%s)", tostring(sev.record_name), tostring(sev.text)))
+                            self:_signal("standoff", tostring(sev.record_name) .. " makes their move", sev.text, false)
+                            self:_speak(self.encounter_handle, "taunt")
+                        end
+                    end
+                end
+            end
             if self.player ~= nil and type(self.hooks.ped_coords) == "function" then
                 local ok, coords = pcall(self.hooks.ped_coords, self.encounter_handle)
                 if ok and type(coords) == "table" then
@@ -2892,7 +3155,7 @@ function Runtime:_poll_encounter(step: number)
                     end
                 end
             end
-            if self.time - self.encounter_started > (self.opts.encounter_timeout or 120.0) then
+            if self.time - self.encounter_started > (self.opts.encounter_timeout or self.settings.encounter_timeout or 120.0) then
                 self:_finish_encounter("aborted")
                 return
             end
@@ -2905,6 +3168,9 @@ function Runtime:_poll_encounter(step: number)
         return
     end
     if self:_safety_hold() ~= nil or self:_player_in_vehicle() then
+        return
+    end
+    if self.settings.auto_ambush == false then
         return
     end
     if self.time - self.last_encounter_attempt < (self.opts.encounter_check_interval or 5.0) then
@@ -3113,6 +3379,41 @@ function Runtime:_poll_game(step: number)
         end
         self.busy_reason = next_reason
     end
+    -- Calm-while-wanted / interior holds (RDR2 CalmWhileWanted parity). These
+    -- pause new content and prompts without aborting an encounter in progress,
+    -- and release through the standard settle window.
+    if type(h.wanted_level) == "function" then
+        local ok_w, lvl = pcall(h.wanted_level)
+        self.wanted_level = if ok_w and type(lvl) == "number" then math.max(0, math.floor(lvl)) else 0
+    else
+        self.wanted_level = 0
+    end
+    local wanted_now = self.settings.calm_while_wanted == true and (self.wanted_level or 0) > 0
+    if wanted_now ~= self.wanted_hold then
+        self.wanted_hold = wanted_now
+        if wanted_now then
+            self:log("safety gate: calm hold (wanted " .. tostring(self.wanted_level) .. ")")
+        else
+            self:log("safety gate: calm clear (wanted)")
+            self:_start_settle("wanted", self.settle_seconds)
+        end
+    end
+    if type(h.in_interior) == "function" then
+        local ok_i, inside = pcall(h.in_interior)
+        self.in_interior = ok_i and inside == true
+    else
+        self.in_interior = false
+    end
+    local interior_now = self.settings.interior_hold == true and self.in_interior == true
+    if interior_now ~= self.interior_hold_active then
+        self.interior_hold_active = interior_now
+        if interior_now then
+            self:log("safety gate: calm hold (interior)")
+        else
+            self:log("safety gate: calm clear (interior)")
+            self:_start_settle("interior", self.settle_seconds)
+        end
+    end
     if type(h.get_hour) == "function" then
         local ok, hour = pcall(h.get_hour)
         if ok and type(hour) == "number" then
@@ -3220,7 +3521,7 @@ function Runtime:tick(dt: number)
         end)
     end
     self.scan_accum += step
-    if self.scan_accum >= self.scan_interval then
+    if self.scan_accum >= (tonumber(self.settings.scan_interval) or self.scan_interval) then
         self.scan_accum = 0.0
         self:_scan_ambient()
     end
@@ -3271,6 +3572,8 @@ function Runtime:get_overlay_state(): any
         people = World.people_count(self.world),
         strangers = stranger_count,
         signals = #(self.signals or {}),
+        settings_lines = Settings.describe(self.settings),
+        wanted_level = self.wanted_level,
     })
     return {
         debug_overlay = self.debug_overlay,

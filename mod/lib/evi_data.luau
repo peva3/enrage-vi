@@ -345,6 +345,23 @@ Data.AGENDAS = {
 Data.MAX_MEMORIALS = 30
 Data.SQUAD_ALLY_BY_TIER = { calm = 0, resentful = 0, vengeful = 1, murderous = 2 }
 
+-- Encounter Flow 2.0: standoff beats, nerve/morale, location flavor and
+-- aftermath loot. All pure tuning; runtime supplies timers and hooks.
+Data.ENCOUNTER_VARIANTS = {
+    { id = "street", label = "street", text = "%s catches up with you on the street." },
+    { id = "alley", label = "alley", text = "%s corners you in an alley." },
+    { id = "parking_lot", label = "parking lot", text = "%s is waiting by your car in a parking lot." },
+    { id = "diner", label = "diner", text = "%s finds you outside a diner." },
+    { id = "waterfront", label = "waterfront", text = "%s tracks you down by the waterfront." },
+    { id = "motel", label = "motel", text = "%s blocks the walkway outside a motel." },
+}
+Data.NERVE_TEMPER = { Hothead = 20, Proud = 12, Cold = 8, Greedy = -6, Loyal = 6, Drifter = 0, Coward = -28 }
+Data.NERVE_HOLD = 65
+Data.NERVE_BREAK = 35
+Data.ENCOUNTER_LOOT_CASH_BY_RANK = { [1] = 90, [2] = 60, [3] = 40, [4] = 25 }
+Data.ENCOUNTER_LOOT_PRODUCT_BY_RANK = { [1] = 4, [2] = 3, [3] = 2, [4] = 1 }
+Data.ENCOUNTER_STANDOFF_SECONDS = 6.0
+
 -- Crew hideouts per faction home district (operations / turf seizures).
 Data.HIDEOUT_NAMES = {
     vice_beach = "The Ocean Drive Boat House",

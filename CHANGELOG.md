@@ -8,7 +8,89 @@ While the project is in `0.x`, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
-- Nothing yet since `0.1.0-alpha.5`.
+- Nothing yet since `0.1.0-alpha.6`.
+
+## [0.1.0-alpha.6] - 2026-12-22
+
+Sprint 8: Encounter Flow 2.0 + safety/tuning. Offline-verified (88 tests across
+33 files; strict Luau 12 files 0 errors/0 warnings; safety validator 30 natives); live
+in-game verification of the new flow is pending.
+
+### Added
+
+- **Encounter Flow 2.0 (standoff beats):** encounters now start with a standoff
+  phase (default 6 s once the nemesis closes in). The demand follows temper
+  (`toll` for Greedy, `fight` for Hothead, `apology` for Proud, `warning` for
+  Coward/others). A nerve/morale score (temper, hate, rank, crew allies vs your
+  companions, fists-only modifier) sets the mood: `hold`, `waver` or `break`.
+  - The native prompt becomes `TALK DOWN <NAME>` during standoff: wavering
+    (below Vengeful) or broken nemeses accept and the encounter resolves as
+    `talked_down` (3-day cooldown, -5 hate); hold types refuse and the standoff
+    becomes a fight, switching the prompt back to `INTERROGATE`.
+  - **F9** during standoff provokes / shakes down: a broken nemesis surrenders
+    (`surrendered`, left alive, hands over crew cash/product, leader/crew gets a
+    scaled threaten deed); otherwise a fight starts.
+  - If the timer expires, a broken nemesis backs down (`backed_down`); otherwise
+    the standoff turns into a fight.
+  - Deterministic location flavor variants (`street`, `alley`, `parking_lot`,
+    `diner`, `waterfront`, `motel`) shown in hints/logs/signals and F8.
+  - **Fists-only rolls**: `fists_only_chance` (default 0.25) marks an encounter
+    as fists-only; GTA menu/GRUDGE toggle can force it on/off.
+  - **Aftermath loot**: killed and surrendered encounters strip capped cash and
+    product from the target's crew treasury (rank-scaled: Leader 90/4 ... Soldier
+    25/1) into world stats (`loot_cash`, `loot_product`) + chronicle; new stats
+    `standoffs`, `talked_downs`, `surrenders`.
+  - New outcomes `talked_down`, `backed_down`, `surrendered` with toasts; active
+    encounter codec fields (`phase`, `fists_only`, `variant`, `demand_kind`,
+    `demand_text`, `nerve`, `player_backup`) are additive on the `ACTIVE` line
+    (schema stays 3; old saves default to `approach`).
+- **Settings & tuning module (`evi_settings.luau`, pure):** defaults + clamped
+  validation for `auto_ambush`, `encounter_standoff_seconds`,
+  `encounter_timeout`, `fists_only_chance`, `talk_down_enabled`, `scan_enabled`,
+  `nameplates_enabled`, `greet_enabled`, `calm_while_wanted`, `interior_hold`,
+  `companion_limit`, `greet_cooldown`, `scan_interval`. Runtime loads/saves
+  overrides through `vise.storage` key `enrage_vi_settings` (hook-injectable);
+  invalid types are rejected, out-of-range values clamped, failures non-fatal.
+  New F4 actions and GRUDGE LAB toggles: Auto ambush, Calm while wanted,
+  Fists-only encounters.
+- **Safety parity:** calm-while-wanted hold uses the verified 1.0.2.1
+  `PLAYER::GET_PLAYER_WANTED_LEVEL` (`h->i32`, added to allowlist -> 30 natives).
+  While wanted (and enabled) new encounters/adoption/prompts/actions pause with
+  `safety gate: calm hold (wanted N)` and release through
+  `safety gate: calm clear (wanted)` + settle. Optional interior hold follows the
+  injectable `in_interior` hook (no unverified native added yet). Auto ambush
+  toggle stops automatic selection while manual triggers still work.
+- **GRUDGE phone:** PULSE encounter card shows Standoff badge, demand, nerve,
+  variant, fists-only and Talk down / Provoke buttons; PULSE stats include loot,
+  standoffs, talked downs and surrenders; settings include the new toggles; new
+  actions `talk_down`, `provoke`, `toggle_auto_ambush`, `toggle_calm_wanted`,
+  `toggle_fists_only`.
+- **F4 menu:** 26 actions (added the three new toggles); F8 debug panel shows
+  standoff state and a settings summary line.
+
+### Changed
+
+- Old saves remain compatible: schema 2/3 decode; `ACTIVE` lines without the
+  new fields default to phase `approach`, zero loot/standoff stats.
+- Legacy encounter prompt tests explicitly set `encounter_standoff_seconds = 0`
+  to keep testing the immediate `INTERROGATE` path.
+
+### Tests
+
+- 88 passed across 33 files (new: `core_encounter_flow`, `runtime_encounter_flow`,
+  `settings`, `safety_parity`); strict Luau 12 files 0 errors / 0 warnings;
+  safety validator OK with 30 audited natives.
+
+### Research
+
+- VISE v0.9.7 is still the latest upstream release (`55d46f9`); `phone-kit` is
+  still 0.3.0. Local `world_nav.luau` already exposes blips + GPS routes
+  (`WorldNav.add_coord_blip/start_gps_route/remove_blip/tick/cleanup`) for
+  Sprint 10 without new raw natives. `PLAYER::GET_PLAYER_WANTED_LEVEL` is
+  verifiedly `h->i32` (16-byte ped handle). A parallel GTA VI VISE mod
+  `5TXdYWK/vise-nemesis` (binary `.asi`) confirms vehicle-chase ambushes, helper
+  squads, map markers and wounded-boss flee/return as community-expected beats;
+  tracked in Sprint 9/10.
 
 ## [0.1.0-alpha.5] - 2026-12-22
 
@@ -257,7 +339,8 @@ checks) are still being verified.
 - Saves are per-save VISE blobs; back up your save before testing. No game
   files, runtime binaries or saves are distributed in this repository.
 
-[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.5...HEAD
+[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.6...HEAD
+[0.1.0-alpha.6]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.3

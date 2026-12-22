@@ -42,6 +42,7 @@ $allowedNatives = @{
     'PED::SET_PED_CONFIG_FLAG' = 'own spawned companion config flag 222'
     'PED::SET_PED_RELATIONSHIP_GROUP_HASH' = 'own spawned companion shares player relationship'
     'PLAYER::GET_PLAYER_INDEX' = 'read local player index for safety gate'
+    'PLAYER::GET_PLAYER_WANTED_LEVEL' = 'read wanted level for calm-while-wanted safety hold'
     'PLAYER::IS_PLAYER_PLAYING' = 'read player alive/playing state for safety gate'
     'PLAYER::PLAYER_PED_ID' = 'read local player ped handle'
 }
@@ -126,7 +127,7 @@ foreach ($file in $sourceFiles) {
 }
 
 # 3. Pure-core modules must not reference VISE or natives at all.
-$pureModules = @('evi_world', 'evi_data', 'evi_rng', 'evi_codec', 'evi_persist', 'evi_presenter', 'evi_speech', 'evi_json')
+$pureModules = @('evi_world', 'evi_data', 'evi_rng', 'evi_codec', 'evi_persist', 'evi_presenter', 'evi_speech', 'evi_json', 'evi_settings')
 foreach ($name in $pureModules) {
     $path = Join-Path $modRoot ("lib\{0}.luau" -f $name)
     if (-not (Test-Path -LiteralPath $path)) {

@@ -110,6 +110,15 @@ function Presenter.toast_for_event(ev: any, world: any?): string?
             return string.format("%s escaped.", ev.record_name or "Your nemesis")
         elseif ev.outcome == "player_died" then
             return string.format("%s got the better of you.", ev.record_name or "Your nemesis")
+        elseif ev.outcome == "talked_down" then
+            return string.format("%s backed down after a standoff.", ev.record_name or "Your nemesis")
+        elseif ev.outcome == "backed_down" then
+            return string.format("%s lost their nerve and walked away.", ev.record_name or "Your nemesis")
+        elseif ev.outcome == "surrendered" then
+            if (ev.loot_cash or 0) > 0 or (ev.loot_product or 0) > 0 then
+                return string.format("%s surrendered: +$%d, +%d product.", ev.record_name or "Your nemesis", ev.loot_cash or 0, ev.loot_product or 0)
+            end
+            return string.format("%s surrendered.", ev.record_name or "Your nemesis")
         end
         return string.format("%s slipped away.", ev.record_name or "Your nemesis")
     elseif t == "war_skirmish" then
@@ -138,6 +147,8 @@ function Presenter.toast_for_event(ev: any, world: any?): string?
         end
         return string.format("%d witness%s saw what you did to %s.", ev.count, if ev.count == 1 then "" else "es", ev.source_name or "them")
     elseif t == "street_response" then
+        return ev.text
+    elseif t == "standoff" then
         return ev.text
     elseif t == "day_advanced" then
         return string.format("Day %d.", ev.day or 0)
@@ -308,10 +319,19 @@ function Presenter.debug_lines(world: any, ctx: any?): { string }
         if c.prompt_text ~= nil and c.prompt_text ~= "" then " | Prompt: " .. tostring(c.prompt_text) else ""
     )
     if world.active_encounter ~= nil then
-        local squad = (world.active_encounter.ally_ids or {})
-        lines[#lines + 1] = string.format("ACTIVE ENCOUNTER: %s (%s, squad %d)", world.active_encounter.record_name or world.active_encounter.record_id, world.active_encounter.state or "", 1 + #squad)
+        local act = world.active_encounter
+        local squad = (act.ally_ids or {})
+        local phase_text = if act.phase == "standoff"
+            then string.format("standoff, nerve %d %s, %s", act.nerve or 0, World.nerve_state(act.nerve or 0), tostring(act.demand_text or "demand"))
+            else tostring(act.state or "approaching")
+        lines[#lines + 1] = string.format("ACTIVE ENCOUNTER: %s (%s, squad %d%s%s)", act.record_name or act.record_id, phase_text, 1 + #squad, if act.variant ~= nil and act.variant ~= "" then ", " .. tostring(act.variant) else "", if act.fists_only == true then ", fists only" else "")
     else
         lines[#lines + 1] = "No active encounter"
+    end
+    if type(c.settings_lines) == "table" then
+        for _, line in ipairs(c.settings_lines) do
+            lines[#lines + 1] = line
+        end
     end
     if c.tracked_name ~= nil then
         lines[#lines + 1] = "Nearest ped tracked: " .. tostring(c.tracked_name)

@@ -31,6 +31,8 @@ Everything else is out of bounds by policy and by validator: no mission-flow cal
 
 > **Build note:** on GTA VI `1.0.2.1`, `PLAYER::IS_PLAYER_CONTROL_ON` is actually the interaction-validity query (it takes a prompt id, as VISE's `prompt_helpers` documents). Calling it with the player index returns false during normal gameplay and must not be used as a control-loss check; it was removed in alpha.4 after live logs showed the gate stuck paused.
 
+> **Alpha.6 calm holds:** a separate `calm_while_wanted` setting reads `PLAYER::GET_PLAYER_WANTED_LEVEL` with the 16-byte player ped handle (`h->i32`, verified in VISE's `natives-verified-1.0.2.1.md`; the default hook fails open offline). While wanted (level > 0) and enabled, new encounters, adoption, prompts and spawn actions pause via `_safety_hold() == "wanted"` without aborting an encounter already in progress; clearing the wanted level logs `safety gate: calm clear (wanted)` and starts the normal settle window. The optional `interior_hold` setting follows an injectable `in_interior` hook only — no unverified indoor native is allowlisted, so it stays off by default. Encounter concurrency remains capped at one active encounter, and the `auto_ambush` toggle disables only automatic selection (manual triggers still work and obey all holds).
+
 The hook validates the local player handle first; offline test hosts without a valid player handle fail open so unit tests can inject hooks.
 
 When the gate becomes busy, the runtime logs `[evi] safety gate: paused (<reason>)`, then (as of alpha.5 the ambient street scan is also cleared and social prompts/nameplates/cards are suppressed until the hold and settle window end):
@@ -118,7 +120,7 @@ Saves are written only while dirty, at most every 2 s, plus on cleanup. Learning
 
 | Check | What it rejects |
 | --- | --- |
-| Native allowlist | Any `NAMESPACE::NAME` string in `mod/enrage_vi.luau` or `mod/lib/evi_*.luau` not on the 29-native audited allowlist (`PED::GET_PED_NEARBY_PEDS` is a read-only nearby-list query, decoded with `vise.memory.read` and falling back to `PED::GET_CLOSEST_PED`; it is used only while no safety hold is active) |
+| Native allowlist | Any `NAMESPACE::NAME` string in `mod/enrage_vi.luau` or `mod/lib/evi_*.luau` not on the 30-native audited allowlist (`PED::GET_PED_NEARBY_PEDS` is a read-only nearby-list query, decoded with `vise.memory.read` and falling back to `PED::GET_CLOSEST_PED`; it is used only while no safety hold is active) |
 | Forbidden patterns | Player/ped/entity mutation, entity deletes, mission-flow calls, time/weather/pause/wanted/shock-event changes, unaudited `vise.story.*` calls |
 | Pure-core isolation | `vise` or native references inside `evi_world`, `evi_data`, `evi_rng`, `evi_codec`, `evi_persist`, `evi_presenter`, `evi_speech`, `evi_json`; native calls inside `evi_phone` |
 | Guarded native wrapper | `evi_runtime.luau` must have exactly one direct `native.call` invocation (inside `native_call`) |
@@ -135,7 +137,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\validate-safety.ps1
 It is also wired into:
 
 - `scripts/run-tests.ps1` — runs after the offline test suite; a safety failure fails the test command.
-- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.5.zip` if safety validation fails.
+- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.6.zip` if safety validation fails.
 
 ## Automated safety tests
 

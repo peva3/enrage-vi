@@ -96,6 +96,7 @@ T.test("safety gate pauses encounters, companions, prompts and actions during mi
         poll_interval = 0.5,
         save_interval = 99.0,
         encounter_check_interval = 99.0,
+        encounter_standoff_seconds = 0,
     })
     rt:tick(0.5)
     T.truthy(rt.tracked ~= nil)

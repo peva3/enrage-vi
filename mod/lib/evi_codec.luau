@@ -19,6 +19,11 @@ Codec.STAT_KEYS = {
     "encounters_started",
     "encounters_resolved",
     "kindesses",
+    "loot_cash",
+    "loot_product",
+    "standoffs",
+    "talked_downs",
+    "surrenders",
 }
 
 local function escape(value: any): string
@@ -250,7 +255,22 @@ function Codec.encode(world: any): string
     end
     local active = world.active_encounter
     if active ~= nil then
-        add("ACTIVE", active.record_id or "", active.started_day or 0, active.state or "", active.record_name or "", active.district_id or "", join(active.ally_ids or {}, ","))
+        add(
+            "ACTIVE",
+            active.record_id or "",
+            active.started_day or 0,
+            active.state or "",
+            active.record_name or "",
+            active.district_id or "",
+            join(active.ally_ids or {}, ","),
+            active.phase or "approach",
+            bool_num(active.fists_only),
+            active.variant or "",
+            active.demand_kind or "",
+            active.demand_text or "",
+            active.nerve or 50,
+            active.player_backup or 0
+        )
     end
     return lines_join(lines)
 end
@@ -531,6 +551,13 @@ function Codec.decode(text: string): (any?, string?)
                         record_name = unescape(p[5] or ""),
                         district_id = unescape(p[6] or ""),
                         ally_ids = ally_ids,
+                        phase = unescape(p[8] or "approach"),
+                        fists_only = p[9] == "1",
+                        variant = unescape(p[10] or ""),
+                        demand_kind = unescape(p[11] or ""),
+                        demand_text = unescape(p[12] or ""),
+                        nerve = num(p[13]),
+                        player_backup = num(p[14]),
                     }
                 end
             end
