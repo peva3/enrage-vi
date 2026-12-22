@@ -8,7 +8,35 @@ While the project is in `0.x`, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
-- Nothing yet since `0.1.0-alpha.3`.
+- Nothing yet since `0.1.0-alpha.4`.
+
+## [0.1.0-alpha.4] - 2026-12-21
+
+Critical live-fix release after the first extended in-game session logs.
+
+### Fixed
+
+- **Busy gate no longer stays stuck paused:** on GTA VI `1.0.2.1`,
+  `PLAYER::IS_PLAYER_CONTROL_ON` is the interaction-validity query (it takes a
+  prompt id, as VISE's `prompt_helpers` documents), not a player-control check.
+  Calling it with the player index returned false during normal play, so the
+  safety gate entered `no_control` after the first fade and never cleared:
+  ambient tracking, encounters, prompts, actions and most HUD output stayed
+  paused for the whole session. The check was removed from the runtime, the
+  allowlist and the docs; the gate now uses mission/cutscene/fade checks plus
+  `PED::IS_PED_DEAD_OR_DYING` on the player and `PLAYER::IS_PLAYER_PLAYING`.
+- **Busy reason transitions are logged:** while a hold remains active, a
+  change of reason (for example `fade -> no_control`) now logs
+  `safety gate: busy reason X -> Y` instead of changing silently.
+- **Static allowlist:** 28 audited natives (removed the misused
+  `PLAYER::IS_PLAYER_CONTROL_ON`); validator requires
+  `PLAYER::IS_PLAYER_PLAYING` instead.
+- **Live log verification:** the alpha.3 session log showed the exact stuck
+  sequence (`paused (fade)` with no later `clear`, no tracked/deed/encounter
+  logs). A temporary read-only probe confirmed `ctrl=false` while
+  `playing=true`, `pdead=false`, `peddead=false`; the probe was removed after
+  diagnosis. Offline suite remains 58 passed across 24 files; strict Luau and
+  safety validators clean.
 
 ## [0.1.0-alpha.3] - 2026-12-19
 
@@ -162,7 +190,8 @@ checks) are still being verified.
 - Saves are per-save VISE blobs; back up your save before testing. No game
   files, runtime binaries or saves are distributed in this repository.
 
-[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.3...HEAD
+[Unreleased]: https://github.com/peva3/enrage-vi/compare/v0.1.0-alpha.4...HEAD
+[0.1.0-alpha.4]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/peva3/enrage-vi/releases/tag/v0.1.0-alpha.1

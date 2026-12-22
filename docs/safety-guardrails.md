@@ -10,7 +10,7 @@
 | --- | --- |
 | Own world state | Records, grudges, crews, hideouts, memorials, chronicle, newspapers, cooldowns, recruits and settings, persisted only under its own `enRAGE VI` save-blob names |
 | Own spawned actors | Nemesis, squad allies and recruited companions spawned through VISE `npc_director` with `mission_entity = true`; cleaned up only through the directors that created them |
-| Read-only game queries | Player, clock, nearby ped, model, health, mission/cutscene/fade/control state, vehicle state, mission-entity flag (adoption guard + scripted-scene hold), damage attribution |
+| Read-only game queries | Player, clock, nearby ped, model, health, mission/cutscene/fade/dead/not-playing state, vehicle state, mission-entity flag (adoption guard + scripted-scene hold), damage attribution |
 | Own companion setup | Group membership, config flag 222, relationship group only on a companion handle returned by our own spawn callback |
 | UI | VISE overlay (name card, toasts, F8 panel, reader panel), native hint box only outside safety holds, and the GRUDGE handset app while it is open |
 | Phone input patch | `PAD::IS_CONTROL_PRESSED`, `PAD::ENABLE_CONTROL_ACTION`, `PAD::DISABLE_CONTROL_ACTION` only, applied only while a phone-kit app is open and released when it closes or on script unload |
@@ -26,8 +26,10 @@ Everything else is out of bounds by policy and by validator: no mission-flow cal
 - `vise.story.is_mission_active()` (story mission)
 - `ANIMSCENE::_IS_CUTSCENE_PLAYING()` (cutscene)
 - `CAMERA::IS_SCREEN_FADED_OUT()`, `CAMERA::IS_SCREEN_FADING_IN()`, `CAMERA::IS_SCREEN_FADING_OUT()` (transitions/loading/fade)
-- `PLAYER::IS_PLAYER_CONTROL_ON(playerIndex)` is false (pause/frontend/control taken away)
-- `PLAYER::IS_PLAYER_PLAYING(playerIndex)` is false (player dead/not playing)
+- `PED::IS_PED_DEAD_OR_DYING(playerPed, false)` is true (player dead/dying)
+- `PLAYER::IS_PLAYER_PLAYING(playerIndex)` is false (player not playing)
+
+> **Build note:** on GTA VI `1.0.2.1`, `PLAYER::IS_PLAYER_CONTROL_ON` is actually the interaction-validity query (it takes a prompt id, as VISE's `prompt_helpers` documents). Calling it with the player index returns false during normal gameplay and must not be used as a control-loss check; it was removed in alpha.4 after live logs showed the gate stuck paused.
 
 The hook validates the local player handle first; offline test hosts without a valid player handle fail open so unit tests can inject hooks.
 
@@ -116,7 +118,7 @@ Saves are written only while dirty, at most every 2 s, plus on cleanup. Learning
 
 | Check | What it rejects |
 | --- | --- |
-| Native allowlist | Any `NAMESPACE::NAME` string in `mod/enrage_vi.luau` or `mod/lib/evi_*.luau` not on the 29-native audited allowlist |
+| Native allowlist | Any `NAMESPACE::NAME` string in `mod/enrage_vi.luau` or `mod/lib/evi_*.luau` not on the 28-native audited allowlist |
 | Forbidden patterns | Player/ped/entity mutation, entity deletes, mission-flow calls, time/weather/pause/wanted/shock-event changes, unaudited `vise.story.*` calls |
 | Pure-core isolation | `vise` or native references inside `evi_world`, `evi_data`, `evi_rng`, `evi_codec`, `evi_persist`, `evi_presenter`, `evi_speech`, `evi_json`; native calls inside `evi_phone` |
 | Guarded native wrapper | `evi_runtime.luau` must have exactly one direct `native.call` invocation (inside `native_call`) |
@@ -133,7 +135,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\validate-safety.ps1
 It is also wired into:
 
 - `scripts/run-tests.ps1` — runs after the offline test suite; a safety failure fails the test command.
-- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.3.zip` if safety validation fails.
+- `scripts/package.ps1` — refuses to build `dist\enrage-vi-v0.1.0-alpha.4.zip` if safety validation fails.
 
 ## Automated safety tests
 

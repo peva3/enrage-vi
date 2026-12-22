@@ -1,6 +1,6 @@
 # SCOPE — enRAGE VI (working title)
 
-> Status: **Public alpha `v0.1.0-alpha.3` (2026-12-19): expanded build + GTA VI-native adaptation + GRUDGE phone app + safety guardrails implemented and verified offline; loads in game, open for testing; full manual in-game checklist pending.**
+> Status: **Public alpha `v0.1.0-alpha.4` (2026-12-21): expanded build + GTA VI-native adaptation + GRUDGE phone app + safety guardrails implemented and verified offline; loads in game, open for testing; full manual in-game checklist pending.**
 > Original source-only mod released under the MIT License (`LICENSE`); no game files, runtime binaries or saves are included. See `SECURITY.md` and `CONTRIBUTING.md` for project policies.
 
 ## Guiding principle

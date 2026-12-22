@@ -49,7 +49,7 @@ Result: **58 passed, 0 failed (24 files)**, duration ~3–4 s (`vise.mod_test_re
 python <vise-src>\scripts\validate-luau-scripts.py mod\enrage_vi.luau mod\lib --strict --check
 ```
 
-Result: `OK: 11 .luau file(s) checked (0 errors, 0 warnings)` — all 29 native names used resolve in the 1.0.2.1 profile and are on the audited safety allowlist: player/entity/ped read queries, cutscene/fade/control safety queries, mission-entity/vehicle/combat/damage attribution guards, companion group/relationship/config setup, and `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE`, plus `prompt_helpers`/`game_ui`/`debug_draw` library natives (validated through the VISE shared libs they wrap).
+Result: `OK: 11 .luau file(s) checked (0 errors, 0 warnings)` — all 28 native names used resolve in the 1.0.2.1 profile and are on the audited safety allowlist: player/entity/ped read queries, cutscene/fade/control safety queries, mission-entity/vehicle/combat/damage attribution guards, companion group/relationship/config setup, and `AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE`, plus `prompt_helpers`/`game_ui`/`debug_draw` library natives (validated through the VISE shared libs they wrap).
 
 ## Safety guardrail verification (static)
 
@@ -62,7 +62,7 @@ Result:
 ```
 OK: safety validation passed
   source files checked: 11
-  audited native allowlist: 29 natives (all others rejected)
+  audited native allowlist: 28 natives (all others rejected)
   pure core modules isolated: 8 + evi_phone
   save blob budget: <= 15 chunks + manifest, <= 3500 bytes/chunk
 ```
@@ -87,7 +87,7 @@ OK: safety validation passed
 
 - VISE v0.9.1 installed into `C:\Games\GTA-VI\Vodka`; `vise-manage.py doctor` → `Status: HEALTHY (23 ok, 0 warnings, 0 errors)`.
 - `scripts\install-phone-kit.ps1` installs phone-kit 0.3.0 into `Vodka` and applies `scripts\patch-phone-kit-input.ps1` to `scripts\phone_kit_runtime.luau`; `scripts\install-to-vodka.ps1` deploys `enrage_vi.luau` + 10 `evi_*.luau` modules to `Vodka\scripts` / `Vodka\scripts\lib` and `mod\phone_app\grudge\*` to `Vodka\scripts\phone_kit\apps\grudge\`; SHA-256 matched after deployment. The installer skips plugin/host copies when the installed bytes already match (so it can run while the game is open).
-- Package: `scripts\package.ps1` produces `dist\enrage-vi-v0.1.0-alpha.3.zip` + `.sha256` including the GRUDGE app, phone-kit and mod installers (`tools\install-phone-kit.ps1`, `tools\install-to-vodka.ps1`, `tools\patch-phone-kit-input.ps1`), `README.md`, `INSTALL.md`, `INSTALL.txt`, `LICENSE`, community/security docs, full `docs\` tree, flat checklist/safety/compatibility copies and third-party notices. The release asset `.sha256` is the source of truth for the archive hash.
+- Package: `scripts\package.ps1` produces `dist\enrage-vi-v0.1.0-alpha.4.zip` + `.sha256` including the GRUDGE app, phone-kit and mod installers (`tools\install-phone-kit.ps1`, `tools\install-to-vodka.ps1`, `tools\patch-phone-kit-input.ps1`), `README.md`, `INSTALL.md`, `INSTALL.txt`, `LICENSE`, community/security docs, full `docs\` tree, flat checklist/safety/compatibility copies and third-party notices. The release asset `.sha256` is the source of truth for the archive hash.
 - Negative validator check: injecting `PLAYER::SET_PLAYER_MODEL` into a temp copy of `evi_runtime.luau` failed validation with both an allowlist violation and a forbidden-mutation violation.
 
 ## Live observations so far
@@ -97,6 +97,7 @@ OK: safety validation passed
 - Post-alpha hardening pass (`0.1.0-alpha.1`): fixed masked burner messages and masked ambient-adoption roster pollution, added VISE story-save generation switching + `not_read` read-only handling and removed silent storage mirroring on gameui write failure, aligned GRUDGE/F4 version wording, removed dead helpers and corrected docs that overclaimed live controller confirmation.
 - Deep sweep (`0.1.0-alpha.2`): cached safety hold for the HUD render thread (no native calls from `get_overlay_state`), filled crew vacancies on recruit, reset clock tracking on save switch, throttled persistent save-failure logging, hid undiscovered non-local hideout intel, fixed GRUDGE back handling during the reset dialog, and added the worst-case save-budget stress test. Offline result: 49 passed across 24 files; strict Luau + safety validators clean.
 - Third sweep (`0.1.0-alpha.3`): refused `save_get` now fails safe to read-only (never mistaken for an empty save); scripted scenes appearing mid-encounter abort encounters/dismiss companions; generation-tagged async encounter/companion spawn callbacks plus pending-companion duplicate-call blocking; world-side encounter reconcile and resolved stat; ambient pruning protects squad allies and refuses cap growth; multi-gap vacancy repair and release-recruit rank; masked death of known records kills without a witnessed deed; stale decoded `next_id` sanitised; interrogation guards malformed faction/deed data; threaten clears paid-off; GRUDGE action refresh, stale-load sequencing, non-bridge error handling, wire-mode focus stability and local-only hideout hits; dead code removed. Offline result: 58 passed across 24 files; strict Luau + safety validators clean; GRUDGE offline headless boot check clean.
+- Live-log fix (`0.1.0-alpha.4`, 2026-12-21): the first extended in-game session log showed `safety gate: paused (fade)` with no later `clear` and no tracking/deed/action logs; a temporary read-only live probe confirmed `PLAYER::IS_PLAYER_CONTROL_ON(0)=false` while `PLAYER::IS_PLAYER_PLAYING(0)=true` and the player ped was alive. Removed the misused interaction-validity native from the busy gate/allowlist (28 natives now), added `PED::IS_PED_DEAD_OR_DYING` player-dead check and busy-reason transition logging, and removed the temporary `evi-probe` diagnostic scripts from `Vodka\scripts`. Offline result: 58 passed across 24 files; strict Luau + safety validators clean.
 
 ## Not yet verified (requires the game)
 

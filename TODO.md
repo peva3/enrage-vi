@@ -28,6 +28,7 @@
 | 17 | 🔄 | Manual in-game run of `docs/manual-test-checklist.md` on VODKA, starting with GRUDGE phone tests P1–P9, safety S1–S9, plus voice checks V1–V9 and hideout/street-memorial/agenda/squad checks (open for alpha testers; agent cannot observe live game) |
 | 18 | ⬜ | Triage in-game findings, tune native prompt/name-tag/companion/speech/squad/phone/spawn/damage/save-blob/calm-window behaviour; live-verify candidate wanted/arrest/interior natives before allowlisting |
 | 19 | ✅ | **Third hardening sweep + public alpha `v0.1.0-alpha.3`:** refused `save_get` fails safe to read-only while truly empty saves still write; scripted scenes appearing mid-encounter abort encounters/dismiss companions; generation-tagged async encounter/companion spawn callbacks + pending-companion duplicate-call guard; world-side encounter reconcile/resolved count; ambient pruning protects squad allies and refuses cap growth; multi-gap vacancy repair + release rank; masked death of known nemeses kills without witnessed deed; stale decoded `next_id` sanitised; interrogation malformed-data guards; threaten clears paid-off; GRUDGE action refresh, stale-load sequencing, non-bridge error handling, wire-mode focus stability, local-only hideout hits; dead code + vacuous assertion removed; tests → 58 passed across 24 files (2026-12-19) |
+| 20 | ✅ | **Live log fix + public alpha `v0.1.0-alpha.4`:** first extended in-game log showed `paused (fade)` never clearing; read-only live probe confirmed `PLAYER::IS_PLAYER_CONTROL_ON(0)=false` while `IS_PLAYER_PLAYING(0)=true` and the player ped was alive. Removed the misused interaction-validity native from the busy gate and allowlist (now 28 natives), added `PED::IS_PED_DEAD_OR_DYING` player check and busy-reason transition logging; diagnosed and removed temporary `evi-probe` scripts from `Vodka\scripts`; 58/58 tests and validators clean (2026-12-21) |
 
 ## Completed Sprints
 
@@ -70,5 +71,5 @@
 - Architecture decisions live in `docs/adr/` (ADR-0001 stack accepted; ADR-0002 record-first identity accepted).
 - Every slice carries its tests and updates `TODO.md` in the same commit.
 - Game files, VODKA runtime, Anchor files and the parent `research/` folder are outside this repository and must never be committed here.
-- Project is released under MIT (`LICENSE`); third-party notices remain in `THIRD_PARTY_NOTICES.md` and `third_party/phone-kit/`. Public alpha is `v0.1.0-alpha.3`; never commit game files, runtime binaries, saves or secrets (see `SECURITY.md`).
+- Project is released under MIT (`LICENSE`); third-party notices remain in `THIRD_PARTY_NOTICES.md` and `third_party/phone-kit/`. Public alpha is `v0.1.0-alpha.4`; never commit game files, runtime binaries, saves or secrets (see `SECURITY.md`).
 - GRUDGE phone app depends on third-party **phone-kit 0.3.0** (MIT OR Apache-2.0) and Windows WebView2; see `THIRD_PARTY_NOTICES.md`, `third_party/phone-kit/`, and `scripts/install-phone-kit.ps1`.

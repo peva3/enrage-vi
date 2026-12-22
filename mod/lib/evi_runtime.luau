@@ -102,9 +102,9 @@ local function make_default_hooks(self: any): any
         end,
         -- Composite safety gate: true while the base game is in a state where
         -- spawned actors, prompts, hints or ambient adoption could interfere
-        -- (story mission, cutscene, screen fade, pause/frontend, player dead
-        -- or control taken away). Offline hosts have no valid player handle
-        -- and therefore fail open; live game handles are validated first.
+        -- (story mission, cutscene, screen fade, player dead or not playing).
+        -- Offline hosts have no valid player handle and therefore fail open;
+        -- live game handles are validated first.
         game_busy = function(): (boolean, string?)
             local v = (vise :: any)
             if type(v) == "table" and type(v.story) == "table" and type(v.story.is_mission_active) == "function" then
@@ -119,6 +119,10 @@ local function make_default_hooks(self: any): any
             local ok_ped, player_ped = native_call("PLAYER::PLAYER_PED_ID", "->h")
             if not ok_ped or type(player_ped) ~= "string" or #player_ped ~= 16 or not vise.native.handle_valid(player_ped) then
                 return false, nil
+            end
+            local ok_dead, player_dead = native_call("PED::IS_PED_DEAD_OR_DYING", "h,b->b", player_ped, false)
+            if ok_dead and player_dead == true then
+                return true, "dead"
             end
             local ok_cut, cutscene = native_call("ANIMSCENE::_IS_CUTSCENE_PLAYING", "->b")
             if ok_cut and cutscene == true then
@@ -136,12 +140,13 @@ local function make_default_hooks(self: any): any
             if ok_fin and fading_in == true then
                 return true, "fade"
             end
+            -- Do not use PLAYER::IS_PLAYER_CONTROL_ON here: on build 1.0.2.1
+            -- that native is the interaction-validity query (it takes a prompt
+            -- id, as VISE's prompt_helpers documents), so passing the player
+            -- index returns false during normal gameplay and would hold the mod
+            -- paused forever. IS_PLAYER_PLAYING(player) reports the live state.
             local ok_idx, pid = native_call("PLAYER::GET_PLAYER_INDEX", "->i32")
             if ok_idx and type(pid) == "number" then
-                local ok_ctrl, ctrl = native_call("PLAYER::IS_PLAYER_CONTROL_ON", "i32->b", pid)
-                if ok_ctrl and ctrl ~= true then
-                    return true, "no_control"
-                end
                 local ok_play, playing = native_call("PLAYER::IS_PLAYER_PLAYING", "i32->b", pid)
                 if ok_play and playing ~= true then
                     return true, "not_playing"
@@ -2537,7 +2542,11 @@ function Runtime:_poll_game(step: number)
             self:_start_settle(cleared_from, self.settle_seconds)
         end
     elseif busy_now then
-        self.busy_reason = busy_reason or self.busy_reason or "busy"
+        local next_reason = busy_reason or self.busy_reason or "busy"
+        if next_reason ~= self.busy_reason then
+            self:log("safety gate: busy reason " .. tostring(self.busy_reason) .. " -> " .. next_reason)
+        end
+        self.busy_reason = next_reason
     end
     if type(h.get_hour) == "function" then
         local ok, hour = pcall(h.get_hour)

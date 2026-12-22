@@ -33,7 +33,7 @@ docs/                         architecture, safety, research, checklist, test re
 - **Runtime owns every side effect.** `evi_runtime.luau` wraps every game native
   in a single guarded `native.call` helper, validates handles, catches errors
   and exposes injectable hooks so tests can fake the game. Every native must be
-  on the audited 29-native allowlist in `scripts/validate-safety.ps1`.
+  on the audited 28-native allowlist in `scripts/validate-safety.ps1`.
 - **Phone app is the primary UI.** `evi_phone.luau` turns world state into
   JSON-safe snapshots and dispatches GRUDGE actions through the same runtime
   helpers used by the F4 menu. VISE events are queued and processed inside the

@@ -41,7 +41,6 @@ $allowedNatives = @{
     'PED::SET_PED_CONFIG_FLAG' = 'own spawned companion config flag 222'
     'PED::SET_PED_RELATIONSHIP_GROUP_HASH' = 'own spawned companion shares player relationship'
     'PLAYER::GET_PLAYER_INDEX' = 'read local player index for safety gate'
-    'PLAYER::IS_PLAYER_CONTROL_ON' = 'read player control state for safety gate'
     'PLAYER::IS_PLAYER_PLAYING' = 'read player alive/playing state for safety gate'
     'PLAYER::PLAYER_PED_ID' = 'read local player ped handle'
 }
@@ -66,7 +65,7 @@ $requiredRuntimeMarkers = @(
 $requiredSafetyNatives = @(
     'ANIMSCENE::_IS_CUTSCENE_PLAYING', 'ENTITY::IS_ENTITY_A_MISSION_ENTITY',
     'ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY', 'PED::IS_PED_A_PLAYER',
-    'PED::IS_PED_HUMAN', 'PED::IS_PED_IN_ANY_VEHICLE', 'PLAYER::IS_PLAYER_CONTROL_ON'
+    'PED::IS_PED_HUMAN', 'PED::IS_PED_IN_ANY_VEHICLE', 'PLAYER::IS_PLAYER_PLAYING'
 )
 
 function Remove-LuaComments {
